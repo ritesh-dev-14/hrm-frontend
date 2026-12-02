@@ -88,6 +88,7 @@ export default function AdminControlTower({
   marketingMetrics = {},
   marketingMetricsLoading = false,
   marketingMetricsError = "",
+  marketingBudgetError = "",
   reportsOnly = false,
   onSelectMarketingProject,
   onSelectSeoProject,
@@ -444,6 +445,10 @@ export default function AdminControlTower({
       const value = `${item.year}-${String(item.month).padStart(2, "0")}`;
       options.set(value, { value, month: item.month, year: item.year });
     });
+    (data?.thisWeek?.monthlyBudgetBreakdown || []).forEach((item) => {
+      const value = `${item.year}-${String(item.month).padStart(2, "0")}`;
+      options.set(value, { value, month: item.month, year: item.year });
+    });
     const [currentYear, currentMonth] = currentMarketingMonth.split("-").map(Number);
     options.set(currentMarketingMonth, {
       value: currentMarketingMonth,
@@ -459,9 +464,20 @@ export default function AdminControlTower({
   ) || marketingMonthOptions[0];
   const activeMarketingMonthValue = activeMarketingMonth?.value || currentMarketingMonth;
   const marketingProjectRows = React.useMemo(() => {
-    const budgets = new Map(
-      (data?.thisWeek?.budgetBreakdown || []).map((item) => [item.projectId, item.amount]),
-    );
+    const budgetBreakdown = data?.thisWeek?.monthlyBudgetBreakdown;
+    const budgets = new Map();
+    if (Array.isArray(budgetBreakdown)) {
+      budgetBreakdown.forEach((item) => {
+        const value = `${item.year}-${String(item.month).padStart(2, "0")}`;
+        if (value === activeMarketingMonthValue) {
+          budgets.set(item.projectId, Number(item.amount) || 0);
+        }
+      });
+    } else {
+      (data?.thisWeek?.budgetBreakdown || []).forEach((item) => {
+        budgets.set(item.projectId, Number(item.amount) || 0);
+      });
+    }
     const selectedMonthSpend = new Map();
     (data?.thisWeek?.monthlySpendBreakdown || []).forEach((item) => {
       const value = `${item.year}-${String(item.month).padStart(2, "0")}`;
@@ -474,7 +490,7 @@ export default function AdminControlTower({
     });
     return filteredMarketingProjects.map((project) => ({
       project,
-      budget: Number(budgets.get(project.id)) || 0,
+      budget: budgets.get(project.id) || 0,
       spent: Number(selectedMonthSpend.get(project.id)) || 0,
     }));
   }, [data, filteredMarketingProjects, activeMarketingMonthValue]);
@@ -937,6 +953,11 @@ export default function AdminControlTower({
         {marketingMetricsError && (
           <p role="alert" className="border-b border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-700">
             {marketingMetricsError}
+          </p>
+        )}
+        {marketingBudgetError && (
+          <p role="alert" className="border-b border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-700">
+            Monthly budgets could not be refreshed: {marketingBudgetError}
           </p>
         )}
 

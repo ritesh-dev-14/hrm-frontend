@@ -28,9 +28,15 @@ API.interceptors.response.use(
     const isApprovalMutation = ["post", "patch", "put"].includes(
       response.config?.method?.toLowerCase(),
     ) && /(verify|approve|approval|review)/.test(requestUrl);
+    const isMonthlyBudgetMutation =
+      response.config?.method?.toLowerCase() === "patch" &&
+      /\/projects\/[^/]+\/monthly-budget/.test(requestUrl);
 
     if (isApprovalMutation) {
       window.dispatchEvent(new Event("social-media-data-updated"));
+    }
+    if (isMonthlyBudgetMutation) {
+      window.dispatchEvent(new Event("marketing-monthly-budget-updated"));
     }
 
     return response;

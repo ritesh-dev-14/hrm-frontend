@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -51,6 +51,9 @@ const HrHomePage = () => {
   const [marketingMetrics, setMarketingMetrics] = useState({});
   const [marketingMetricsError, setMarketingMetricsError] = useState("");
   const [loadingDashboardReports, setLoadingDashboardReports] = useState(true);
+  const [controlTower, setControlTower] = useState(null);
+  const [loadingControlTower, setLoadingControlTower] = useState(true);
+  const [controlTowerError, setControlTowerError] = useState("");
   const [reportProjectsError, setReportProjectsError] = useState("");
   const [isAdsMarketingModalOpen, setIsAdsMarketingModalOpen] = useState(false);
   const [selectedAdsMarketingProjectId, setSelectedAdsMarketingProjectId] = useState(null);
@@ -75,6 +78,25 @@ const HrHomePage = () => {
       setLoading(false);
     }
   };
+
+  const fetchControlTowerStats = useCallback(async () => {
+    try {
+      setLoadingControlTower(true);
+      setControlTowerError("");
+      const response = await API.get("/api/admin-dashboard/control-tower");
+      if (!response?.data?.success) {
+        throw new Error(response?.data?.message || "The dashboard did not return budget data.");
+      }
+      setControlTower(response.data.data);
+    } catch (error) {
+      console.error("Unable to load HR dashboard budget data:", error);
+      setControlTowerError(
+        error?.response?.data?.message || error?.message || "Could not load monthly budgets.",
+      );
+    } finally {
+      setLoadingControlTower(false);
+    }
+  }, []);
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -147,6 +169,22 @@ const HrHomePage = () => {
   useEffect(() => {
     fetchDashboard();
   }, []);
+
+  useEffect(() => {
+    fetchControlTowerStats();
+  }, [fetchControlTowerStats]);
+
+  useEffect(() => {
+    const refreshControlTower = () => {
+      if (document.visibilityState === "visible") fetchControlTowerStats();
+    };
+    window.addEventListener("focus", refreshControlTower);
+    window.addEventListener("marketing-monthly-budget-updated", refreshControlTower);
+    return () => {
+      window.removeEventListener("focus", refreshControlTower);
+      window.removeEventListener("marketing-monthly-budget-updated", refreshControlTower);
+    };
+  }, [fetchControlTowerStats]);
 
   useEffect(() => {
     let isMounted = true;
@@ -477,12 +515,13 @@ const HrHomePage = () => {
           </p>
         )}
         <AdminControlTower
-          data={null}
-          loading={loadingDashboardReports}
+          data={controlTower}
+          loading={loadingDashboardReports || loadingControlTower}
           reportsOnly
           projects={reportProjects}
           marketingMetrics={marketingMetrics}
           marketingMetricsError={marketingMetricsError}
+          marketingBudgetError={controlTowerError}
           onSelectMarketingProject={(projectId) => {
             setSelectedAdsMarketingProjectId(projectId);
             setIsAdsMarketingModalOpen(true);

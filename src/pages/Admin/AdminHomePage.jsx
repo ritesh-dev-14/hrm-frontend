@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   FolderOpen,
   Search,
@@ -80,6 +80,7 @@ export default function AdminHomePage() {
   // Control Tower state
   const [controlTower, setControlTower] = useState(null);
   const [controlTowerLoading, setControlTowerLoading] = useState(false);
+  const [controlTowerError, setControlTowerError] = useState("");
   const [marketingMetrics, setMarketingMetrics] = useState({});
   const [marketingMetricsLoading, setMarketingMetricsLoading] = useState(true);
   const [marketingMetricsError, setMarketingMetricsError] = useState("");
@@ -195,9 +196,10 @@ export default function AdminHomePage() {
     }
   };
 
-  const fetchControlTowerStats = async () => {
+  const fetchControlTowerStats = useCallback(async () => {
     try {
       setControlTowerLoading(true);
+      setControlTowerError("");
       const res = await API.get("/api/admin-dashboard/control-tower");
       if (res?.data?.success) {
         const ctData = res.data.data;
@@ -212,13 +214,30 @@ export default function AdminHomePage() {
             type: "error"
           });
         }
+      } else {
+        setControlTowerError(res?.data?.message || "The dashboard did not return budget data.");
       }
     } catch (err) {
       console.warn("[ControlTower] Could not fetch stats:", err?.message);
+      setControlTowerError(
+        err?.response?.data?.message || err?.message || "Could not load monthly budgets.",
+      );
     } finally {
       setControlTowerLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const refreshControlTower = () => {
+      if (document.visibilityState === "visible") fetchControlTowerStats();
+    };
+    window.addEventListener("focus", refreshControlTower);
+    window.addEventListener("marketing-monthly-budget-updated", refreshControlTower);
+    return () => {
+      window.removeEventListener("focus", refreshControlTower);
+      window.removeEventListener("marketing-monthly-budget-updated", refreshControlTower);
+    };
+  }, [fetchControlTowerStats]);
 
   const fetchHealthScores = async () => {
     try {
@@ -479,6 +498,7 @@ export default function AdminHomePage() {
         <AdminControlTower
           data={controlTower}
           loading={controlTowerLoading}
+          marketingBudgetError={controlTowerError}
           healthMap={healthMap}
           projects={projects}
           marketingMetrics={marketingMetrics}

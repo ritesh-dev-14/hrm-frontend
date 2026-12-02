@@ -51,6 +51,19 @@ const MARKETING_KEYWORDS = [
   "performance marketing",
 ];
 
+const getCurrentMonthValue = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+};
+
+const formatMonthValue = (value) => {
+  const [year, month] = value.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
+};
+
 const isMarketingProject = (project) => {
   const deptName = project?.department?.name?.toLowerCase()?.trim() ?? "";
   return MARKETING_KEYWORDS.some((kw) => deptName.includes(kw));
@@ -92,6 +105,11 @@ const MarketingProjectsPage = () => {
   const [projectToEdit, setProjectToEdit] = useState(null);
   const [updatingProjectId, setUpdatingProjectId] = useState(null);
   const [togglingStatusId, setTogglingStatusId] = useState(null);
+  const [selectedBudgetMonth, setSelectedBudgetMonth] = useState(getCurrentMonthValue);
+  const [budgetProject, setBudgetProject] = useState(null);
+  const [budgetMonth, setBudgetMonth] = useState(getCurrentMonthValue);
+  const [budgetAmount, setBudgetAmount] = useState("");
+  const [savingBudget, setSavingBudget] = useState(false);
 
   const navigate = useNavigate();
   const { role } = useAuth();
@@ -185,6 +203,58 @@ const MarketingProjectsPage = () => {
       setProjectToEdit(null);
     } else {
       setAllProjects((previous) => [normalizeMetaAdsProject(project), ...previous]);
+    }
+  };
+
+  const openMonthlyBudgetEditor = (event, project) => {
+    event.stopPropagation();
+    const [year, month] = selectedBudgetMonth.split("-").map(Number);
+    const existingBudget = project.monthlyBudgets?.find(
+      (budget) => Number(budget.year) === year && Number(budget.month) === month,
+    );
+    setBudgetProject(project);
+    setBudgetMonth(selectedBudgetMonth);
+    setBudgetAmount(existingBudget ? String(existingBudget.amount) : "");
+  };
+
+  const saveMonthlyBudget = async (event) => {
+    event.preventDefault();
+    if (!budgetProject || !budgetMonth || budgetAmount === "") return;
+
+    const amount = Number(budgetAmount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.error("Enter a valid budget amount.");
+      return;
+    }
+
+    const [year, month] = budgetMonth.split("-").map(Number);
+    const projectId = budgetProject.id || budgetProject._id;
+    try {
+      setSavingBudget(true);
+      const response = await API.patch(`/api/projects/${projectId}/monthly-budget`, {
+        year,
+        month,
+        amount,
+      });
+      const savedBudget = response?.data?.data;
+      if (!savedBudget?.id) {
+        throw new Error("The monthly budget was not returned by the server.");
+      }
+
+      setAllProjects((previous) => previous.map((project) => {
+        if (String(project.id || project._id) !== String(projectId)) return project;
+        const monthlyBudgets = (project.monthlyBudgets || []).filter(
+          (budget) => Number(budget.year) !== year || Number(budget.month) !== month,
+        );
+        return { ...project, monthlyBudgets: [...monthlyBudgets, savedBudget] };
+      }));
+      setSelectedBudgetMonth(budgetMonth);
+      setBudgetProject(null);
+      toast.success("Monthly budget updated.");
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error.message || "Failed to update monthly budget.");
+    } finally {
+      setSavingBudget(false);
     }
   };
 
@@ -289,6 +359,17 @@ const MarketingProjectsPage = () => {
           className="bg-white/80 backdrop-blur-xl border border-slate-100 rounded-[2rem] p-4 md:p-6 shadow-sm"
         >
           <div className="flex flex-col gap-3 md:flex-row">
+            <label className="flex shrink-0 flex-col justify-center gap-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Budget month
+              <input
+                type="month"
+                value={selectedBudgetMonth}
+                onChange={(event) => {
+                  if (event.target.value) setSelectedBudgetMonth(event.target.value);
+                }}
+                className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold tracking-normal text-slate-700 outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+              />
+            </label>
             <div className="relative w-full group">
             <Search
               size={18}
@@ -390,6 +471,10 @@ const MarketingProjectsPage = () => {
                 {allProjects.map((project) => (
                 (() => {
                   const isRunning = project.isRunning === true || project.isRunning === "true";
+                  const [budgetYear, budgetMonthNumber] = selectedBudgetMonth.split("-").map(Number);
+                  const monthlyBudget = project.monthlyBudgets?.find(
+                    (budget) => Number(budget.year) === budgetYear && Number(budget.month) === budgetMonthNumber,
+                  );
                   return (
                 <motion.div
                   layout
@@ -418,7 +503,21 @@ const MarketingProjectsPage = () => {
                           {togglingStatusId === (project.id || project._id) ? <Loader2 size={16} className="animate-spin" /> : project.status === "PAUSED" ? <PlayCircle size={16} /> : <PauseCircle size={16} />}
                         </button>
                       )}
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setProjectToEdit(project); setOpenModal(true); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-pink-600 transition-colors">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          if (role === "MANAGER") {
+                            openMonthlyBudgetEditor(event, project);
+                          } else {
+                            event.stopPropagation();
+                            setProjectToEdit(project);
+                            setOpenModal(true);
+                          }
+                        }}
+                        title={role === "MANAGER" ? `Edit ${formatMonthValue(selectedBudgetMonth)} budget` : "Edit project"}
+                        aria-label={role === "MANAGER" ? `Edit ${formatMonthValue(selectedBudgetMonth)} budget for ${project.projectName}` : `Edit ${project.projectName}`}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-pink-600 transition-colors"
+                      >
                         <Edit size={16} />
                       </button>
                       <div className="w-8 h-8 rounded-full bg-pink-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -440,7 +539,25 @@ const MarketingProjectsPage = () => {
                   <div className="mb-6 min-w-0 flex-1 space-y-2 text-xs font-semibold text-slate-600">
                     <p className="min-w-0 break-words"><span className="font-bold text-slate-400">Client:</span> {project.clientName || project.projectName || "-"}</p>
                     <div className="grid min-w-0 grid-cols-2 gap-2">
-                      <p className="min-w-0 break-words"><span className="font-bold text-slate-400">Budget:</span> {project.monthlyBudget ?? "-"}</p>
+                      <div className="col-span-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2">
+                        <p className="min-w-0 break-words">
+                          <span className="font-bold text-slate-400">Monthly budget ({formatMonthValue(selectedBudgetMonth)}):</span>{" "}
+                          <span className="font-black text-slate-700">
+                            {monthlyBudget
+                              ? `₹${Number(monthlyBudget.amount).toLocaleString("en-IN")}`
+                              : "Not set"}
+                          </span>
+                        </p>
+                        {role === "MANAGER" && (
+                          <button
+                            type="button"
+                            onClick={(event) => openMonthlyBudgetEditor(event, project)}
+                            className="shrink-0 rounded-lg bg-pink-50 px-2.5 py-1.5 text-[10px] font-black text-pink-700 transition hover:bg-pink-100"
+                          >
+                            {monthlyBudget ? "Update" : "Set budget"}
+                          </button>
+                        )}
+                      </div>
                       <p className="min-w-0 break-words"><span className="font-bold text-slate-400">Area:</span> {project.area || "-"}</p>
                       <p className="min-w-0 break-words"><span className="font-bold text-slate-400">Objective:</span> {project.objective || "-"}</p>
                       <p className="min-w-0 break-words"><span className="font-bold text-slate-400">Funds:</span> {project.fundsAddedBy || "-"}</p>
@@ -536,6 +653,79 @@ const MarketingProjectsPage = () => {
           defaultDepartmentName="marketing"
           projectToEdit={projectToEdit}
         />
+      {budgetProject && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => !savingBudget && setBudgetProject(null)}
+        >
+          <form
+            onSubmit={saveMonthlyBudget}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md space-y-5 rounded-3xl bg-white p-6 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="monthly-budget-title"
+          >
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-widest text-pink-600">Meta Ads Budget</p>
+              <h2 id="monthly-budget-title" className="mt-1 text-xl font-black text-slate-900">
+                {budgetProject.projectName}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">Set the budget for this project and month.</p>
+            </div>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-black uppercase tracking-widest text-slate-500">Month</span>
+              <input
+                required
+                type="month"
+                value={budgetMonth}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  setBudgetMonth(event.target.value);
+                  const [year, month] = event.target.value.split("-").map(Number);
+                  const existingBudget = budgetProject.monthlyBudgets?.find(
+                    (budget) => Number(budget.year) === year && Number(budget.month) === month,
+                  );
+                  setBudgetAmount(existingBudget ? String(existingBudget.amount) : "");
+                }}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-pink-500 focus:ring-4 focus:ring-pink-500/10"
+                disabled={savingBudget}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-black uppercase tracking-widest text-slate-500">Monthly budget (₹)</span>
+              <input
+                required
+                type="number"
+                min="0"
+                step="0.01"
+                value={budgetAmount}
+                onChange={(event) => setBudgetAmount(event.target.value)}
+                placeholder="Enter budget amount"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-pink-500 focus:ring-4 focus:ring-pink-500/10"
+                disabled={savingBudget}
+              />
+            </label>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setBudgetProject(null)}
+                disabled={savingBudget}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingBudget || !budgetMonth || budgetAmount === ""}
+                className="rounded-xl bg-pink-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-pink-700 disabled:opacity-50"
+              >
+                {savingBudget ? "Saving..." : "Save budget"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
