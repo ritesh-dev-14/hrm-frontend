@@ -28,6 +28,7 @@ import {
   Calendar,
   CalendarDays
 } from "lucide-react";
+import { refreshManagerLogoutStatus } from "../../utils/managerLogoutStatus";
 
 const DEPARTMENT_TABS = [
   { id: "Marketing", label: "Meta Ads", icon: TrendingUp, activeColor: "from-orange-500 to-amber-600", activeRing: "ring-orange-400" },
@@ -109,6 +110,11 @@ const getMonthWeeks = (year, monthIndex) => {
 };
 
 export default function ManagerWeeklyVoiceReport() {
+  const location = useLocation();
+  const scheduledDate = location.state?.scheduledDate || "";
+  const scheduledProjectId = location.state?.projectId || "";
+  const dueDate = scheduledDate ? new Date(`${scheduledDate}T00:00:00`) : null;
+  const hasValidScheduledDate = dueDate && !Number.isNaN(dueDate.getTime());
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
@@ -121,7 +127,6 @@ export default function ManagerWeeklyVoiceReport() {
   const [activeClients, setActiveClients] = useState([]);
   const [allReports, setAllReports] = useState([]);
   const [loading, setLoading] = useState(true);
-  const location = useLocation();
   const [selectedDeptTab, setSelectedDeptTab] = useState(
     () => location.state?.department || "Marketing"
   );
@@ -172,43 +177,49 @@ export default function ManagerWeeklyVoiceReport() {
   });
 
   // Calculate weeks for current selected month
+  const calendarYear = hasValidScheduledDate ? dueDate.getFullYear() : selectedYear;
+  const calendarMonth = hasValidScheduledDate ? dueDate.getMonth() : selectedMonth;
   const monthWeeks = useMemo(() => {
-    return getMonthWeeks(selectedYear, selectedMonth);
-  }, [selectedYear, selectedMonth]);
+    return getMonthWeeks(calendarYear, calendarMonth);
+  }, [calendarYear, calendarMonth]);
+  const scheduledWeekNumber = hasValidScheduledDate
+    ? Math.floor((dueDate - new Date(calendarYear, 0, 1)) / (7 * 24 * 60 * 60 * 1000)) + 1
+    : null;
+  const calendarWeekIndex = hasValidScheduledDate
+    ? Math.max(0, monthWeeks.findIndex((week) => week.weekNumber === scheduledWeekNumber))
+    : Math.min(selectedWeekIndex, monthWeeks.length - 1);
 
-  // Ensure selectedWeekIndex is within valid range when month changes
+  const activeWeek = monthWeeks[calendarWeekIndex] || monthWeeks[0] || { weekNumber: 1, label: "Week 1", dateRange: "" };
+
   useEffect(() => {
-    if (selectedWeekIndex >= monthWeeks.length) {
-      setSelectedWeekIndex(0);
-    }
-  }, [monthWeeks.length, selectedWeekIndex]);
+    let active = true;
+    const fetchActiveClientsAndSubmissions = async () => {
+      try {
+        setLoading(true);
+        const [clientsRes, reportsRes] = await Promise.all([
+          API.get("/api/weekly-voice-reports/active-clients"),
+          API.get("/api/weekly-voice-reports/my-reports", {
+            params: { year: calendarYear },
+          }).catch(() => ({ data: { data: [] } })),
+        ]);
 
-  const activeWeek = monthWeeks[selectedWeekIndex] || monthWeeks[0] || { weekNumber: 1, label: "Week 1", dateRange: "" };
-
-  useEffect(() => {
+        const clients = clientsRes.data?.data || [];
+        if (active) {
+          setActiveClients(clients);
+          setAllReports(reportsRes.data?.data || []);
+        }
+      } catch (error) {
+        if (active) toast.error("Failed to load active clients and reports");
+        console.error(error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     fetchActiveClientsAndSubmissions();
-  }, [selectedYear]);
-
-  const fetchActiveClientsAndSubmissions = async () => {
-    try {
-      setLoading(true);
-      const [clientsRes, reportsRes] = await Promise.all([
-        API.get("/api/weekly-voice-reports/active-clients"),
-        API.get("/api/weekly-voice-reports/my-reports", {
-          params: { year: selectedYear }
-        }).catch(() => ({ data: { data: [] } }))
-      ]);
-
-      const clients = clientsRes.data?.data || [];
-      setActiveClients(clients);
-      setAllReports(reportsRes.data?.data || []);
-    } catch (error) {
-      toast.error("Failed to load active clients and reports");
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [calendarYear]);
 
   // Map allReports by [weekNumber][clientId]
   const reportsByWeek = useMemo(() => {
@@ -342,7 +353,7 @@ export default function ManagerWeeklyVoiceReport() {
   const handleSubmitSingle = async (client) => {
     const mode = clientModes[client.id] || "VOICE";
     const weekNumber = activeWeek.weekNumber;
-    const year = selectedYear;
+    const year = calendarYear;
     const deptCategory = getDepartmentCategory(client);
     const department = client.department?.name || deptCategory;
 
@@ -351,6 +362,7 @@ export default function ManagerWeeklyVoiceReport() {
     formData.append("weekNumber", weekNumber.toString());
     formData.append("year", year.toString());
     formData.append("reportType", mode);
+    if (scheduledDate) formData.append("scheduledDate", scheduledDate);
 
     let clientPayload = {
       id: client.id,
@@ -439,6 +451,7 @@ export default function ManagerWeeklyVoiceReport() {
               client.projectName || client.clientName
             } (${activeWeek.label})!`
       );
+      if (scheduledDate) await refreshManagerLogoutStatus(true);
     } catch (error) {
       toast.error(
         error.response?.data?.message ||
@@ -519,10 +532,13 @@ export default function ManagerWeeklyVoiceReport() {
   };
 
   const filteredClients = useMemo(() => {
+    const scheduledClients = scheduledProjectId
+      ? activeClients.filter((client) => String(client.id) === String(scheduledProjectId))
+      : activeClients;
     const departmentClients =
       selectedDeptTab === "ALL"
-        ? activeClients
-        : activeClients.filter((c) => getDepartmentCategory(c) === selectedDeptTab);
+        ? scheduledClients
+        : scheduledClients.filter((c) => getDepartmentCategory(c) === selectedDeptTab);
 
     if (submissionFilter === "SUBMITTED") {
       return departmentClients.filter((c) => Boolean(submittedDetails[c.id]));
@@ -531,7 +547,7 @@ export default function ManagerWeeklyVoiceReport() {
       return departmentClients.filter((c) => !submittedDetails[c.id]);
     }
     return departmentClients;
-  }, [activeClients, selectedDeptTab, submissionFilter, submittedDetails]);
+  }, [activeClients, selectedDeptTab, submissionFilter, submittedDetails, scheduledProjectId]);
 
   const currentTabStats = getDeptStats(selectedDeptTab);
   const allSubmittedCurrentTab =
@@ -619,12 +635,13 @@ export default function ManagerWeeklyVoiceReport() {
         {/* Month Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-1 lg:pb-0 scrollbar-none">
           {MONTH_NAMES.map((monthName, idx) => {
-            const isSelected = selectedMonth === idx;
-            const isCurrentMonth = now.getFullYear() === selectedYear && now.getMonth() === idx;
+            const isSelected = calendarMonth === idx;
+            const isCurrentMonth = now.getFullYear() === calendarYear && now.getMonth() === idx;
             return (
               <button
                 key={monthName}
                 type="button"
+                disabled={hasValidScheduledDate}
                 onClick={() => setSelectedMonth(idx)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                   isSelected
@@ -647,6 +664,7 @@ export default function ManagerWeeklyVoiceReport() {
         <div className="flex items-center gap-2 shrink-0 w-full lg:w-auto justify-end">
           <button
             type="button"
+            disabled={hasValidScheduledDate}
             onClick={handleJumpToCurrentWeek}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition cursor-pointer"
           >
@@ -657,15 +675,17 @@ export default function ManagerWeeklyVoiceReport() {
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
             <button
               type="button"
+              disabled={hasValidScheduledDate}
               onClick={() => setSelectedYear((y) => y - 1)}
               className="p-1 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer"
               title="Previous Year"
             >
               <ChevronLeft size={16} />
             </button>
-            <span className="text-xs font-bold px-2 text-slate-800">{selectedYear}</span>
+            <span className="text-xs font-bold px-2 text-slate-800">{calendarYear}</span>
             <button
               type="button"
+              disabled={hasValidScheduledDate}
               onClick={() => setSelectedYear((y) => y + 1)}
               className="p-1 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer"
               title="Next Year"
@@ -680,7 +700,7 @@ export default function ManagerWeeklyVoiceReport() {
       <div>
         <div className="flex items-center justify-between mb-2 px-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            {MONTH_NAMES[selectedMonth]} {selectedYear} · Select Week
+            {MONTH_NAMES[calendarMonth]} {calendarYear} · Select Week
           </p>
           <span className="text-xs font-semibold text-slate-500">
             Active: <strong className="text-blue-600 font-extrabold">{activeWeek.label}</strong> ({activeWeek.dateRange})
@@ -689,12 +709,13 @@ export default function ManagerWeeklyVoiceReport() {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
           {monthWeeks.map((week, idx) => {
-            const isSelected = selectedWeekIndex === idx;
+            const isSelected = calendarWeekIndex === idx;
             const stats = getWeekStats(week.weekNumber);
             return (
               <button
                 key={week.weekNumber}
                 type="button"
+                disabled={hasValidScheduledDate}
                 onClick={() => setSelectedWeekIndex(idx)}
                 className={`group flex flex-col justify-between p-4 rounded-2xl border text-left transition-all duration-200 cursor-pointer ${
                   isSelected

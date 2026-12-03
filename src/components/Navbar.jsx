@@ -64,6 +64,7 @@ const NAV_CONFIG = [
     ],
   },
   { id: "seo-calendar", label: "SEO Calendar", icon: CalendarDays, path: "/seo-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
+  { id: "weekly-voice-calendar", label: "Weekly Voice Calendar", icon: CalendarDays, path: "/weekly-voice-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
   { id: "project-onboard", label: "Project Onboard", icon: ClipboardCheck, path: "/project-onboard", roles: ["ADMIN", "HR", "COORDINATOR"] },
   { id: "shoots", label: "Shoots", icon: Camera, path: "/shoot", roles: ["MANAGER", "EMPLOYEE"], departments: ["Social Media Department", "social media department"] },
   { id: "my-shoot-tasks", label: "My Shoot Tasks", icon: Camera, path: "/shoot-tasks", roles: ["MANAGER"] },

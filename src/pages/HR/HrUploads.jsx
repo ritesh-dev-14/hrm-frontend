@@ -14,6 +14,7 @@ import {
   XCircle,
   X,
   FileText,
+  FileAudio,
 } from "lucide-react";
 import API from "../../services/api";
 import { toast } from "react-toastify";
@@ -58,6 +59,28 @@ const getSafeExternalUrl = (value) => {
     return ["http:", "https:"].includes(url.protocol) ? url.href : null;
   } catch {
     return null;
+  }
+};
+
+const normalizeUrlList = (value) => {
+  if (Array.isArray(value)) return value.filter((url) => typeof url === "string");
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((url) => typeof url === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const parseWeeklyClients = (clients) => {
+  if (Array.isArray(clients)) return clients;
+  if (typeof clients !== "string") return [];
+  try {
+    const parsed = JSON.parse(clients);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 };
 
@@ -404,6 +427,69 @@ function SeoReportUploadCard({ item }) {
   );
 }
 
+function WeeklyVoiceUploadCard({ item }) {
+  const clients = parseWeeklyClients(item.clients);
+  const audioUrls = normalizeUrlList(item.audioUrls);
+  if (item.audioUrl && !audioUrls.includes(item.audioUrl)) audioUrls.unshift(item.audioUrl);
+  const screenshotUrls = normalizeUrlList(item.screenshots);
+
+  return (
+    <article className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-slate-900">
+            {clients.map((client) => client.name || client.id).filter(Boolean).join(", ") || item.department}
+          </h3>
+          <p className="mt-1 text-xs text-slate-500">
+            {item.department} · Week {item.weekNumber}, {item.year}
+            {item.manager?.name ? ` · Submitted by ${item.manager.name}` : ""}
+            {item.scheduledDate || item.reportDate
+              ? ` · ${formatDate(item.scheduledDate || item.reportDate)}`
+              : ""}
+          </p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+          item.status === "Unable to Submit"
+            ? "bg-amber-100 text-amber-700"
+            : item.qaStatus === "REJECTED"
+              ? "bg-rose-100 text-rose-700"
+              : "bg-emerald-100 text-emerald-700"
+        }`}>
+          {item.status === "Unable to Submit" ? "Unable to Submit" : item.qaStatus === "REJECTED" ? "Needs Revision" : "Submitted"}
+        </span>
+      </div>
+      {clients.some((client) => client.reason) && (
+        <p className="mt-2 text-sm text-slate-600">
+          {clients.map((client) => client.reason).filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {item.qaFeedback && (
+        <p className="mt-2 text-sm text-rose-600">QA feedback: {item.qaFeedback}</p>
+      )}
+      {(audioUrls.length > 0 || screenshotUrls.length > 0) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {audioUrls.map((value, index) => {
+            const url = getSafeExternalUrl(value);
+            return url ? (
+              <a key={`${item.id}-audio-${index}`} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100">
+                <FileAudio size={14} /> Recording {index + 1}
+              </a>
+            ) : null;
+          })}
+          {screenshotUrls.map((value, index) => {
+            const url = getSafeExternalUrl(value);
+            return url ? (
+              <a key={`${item.id}-screenshot-${index}`} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">
+                <Eye size={14} /> Screenshot {index + 1}
+              </a>
+            ) : null;
+          })}
+        </div>
+      )}
+    </article>
+  );
+}
+
 // ─────────────────────────────────────────────────────────
 // Main Page
 // ─────────────────────────────────────────────────────────
@@ -413,11 +499,14 @@ const HrUploads = ({ embedded = false }) => {
   const canViewSeoUploads = [user?.role, ...(user?.roles || [])].some((role) =>
     ["ADMIN", "HR", "MANAGER", "EA", "COORDINATOR"].includes(String(role || "").toUpperCase()),
   );
+  const canViewWeeklyVoiceUploads = canViewSeoUploads;
   const [activeUploadType, setActiveUploadType] = useState("content");
   const [uploads, setUploads] = useState([]);
   const [seoUploads, setSeoUploads] = useState([]);
+  const [weeklyVoiceUploads, setWeeklyVoiceUploads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [seoLoading, setSeoLoading] = useState(false);
+  const [weeklyVoiceLoading, setWeeklyVoiceLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedDate, setSelectedDate] = useState(todayISO());
@@ -488,6 +577,26 @@ const HrUploads = ({ embedded = false }) => {
     };
   }, [activeUploadType]);
 
+  useEffect(() => {
+    if (activeUploadType !== "weekly-voice") return undefined;
+    let active = true;
+    const loadWeeklyVoiceUploads = async () => {
+      setWeeklyVoiceLoading(true);
+      try {
+        const response = await API.get("/api/weekly-voice-reports/uploads");
+        if (active) setWeeklyVoiceUploads(response.data?.data || []);
+      } catch (error) {
+        if (active) toast.error(error.response?.data?.message || "Failed to load weekly voice reports");
+      } finally {
+        if (active) setWeeklyVoiceLoading(false);
+      }
+    };
+    loadWeeklyVoiceUploads();
+    return () => {
+      active = false;
+    };
+  }, [activeUploadType]);
+
   const projectOptions = useMemo(() => {
     const projectsById = new Map();
     if (activeUploadType === "seo") {
@@ -499,6 +608,18 @@ const HrUploads = ({ embedded = false }) => {
             clientName: report.project?.clientName || "-",
           });
         }
+      });
+    } else if (activeUploadType === "weekly-voice") {
+      weeklyVoiceUploads.forEach((report) => {
+        parseWeeklyClients(report.clients).forEach((client) => {
+          if (client.id && !projectsById.has(client.id)) {
+            projectsById.set(client.id, {
+              id: client.id,
+              projectName: client.name || "Weekly voice project",
+              clientName: report.department,
+            });
+          }
+        });
       });
     } else {
       uploads.forEach((upload) => {
@@ -512,7 +633,7 @@ const HrUploads = ({ embedded = false }) => {
       });
     }
     return [...projectsById.values()].sort((a, b) => a.projectName.localeCompare(b.projectName));
-  }, [activeUploadType, seoUploads, uploads]);
+  }, [activeUploadType, seoUploads, uploads, weeklyVoiceUploads]);
 
   const projectUploads = useMemo(
     () => selectedProjectId
@@ -526,6 +647,15 @@ const HrUploads = ({ embedded = false }) => {
       ? seoUploads.filter((report) => report.projectId === selectedProjectId)
       : seoUploads,
     [seoUploads, selectedProjectId],
+  );
+
+  const projectWeeklyVoiceUploads = useMemo(
+    () => selectedProjectId
+      ? weeklyVoiceUploads.filter((report) =>
+        parseWeeklyClients(report.clients).some((client) => String(client.id) === selectedProjectId),
+      )
+      : weeklyVoiceUploads,
+    [weeklyVoiceUploads, selectedProjectId],
   );
 
   useEffect(() => {
@@ -691,6 +821,28 @@ const HrUploads = ({ embedded = false }) => {
     return list.sort((a, b) => new Date(b.checkDate) - new Date(a.checkDate));
   }, [projectSeoUploads, selectedDate, search, filterMode]);
 
+  const filteredWeeklyVoiceUploads = useMemo(() => {
+    let list = [...projectWeeklyVoiceUploads];
+    if (filterMode === "date" && selectedDate) {
+      list = list.filter((report) => dateKey(report.scheduledDate || report.reportDate) === selectedDate);
+    }
+    if (search.trim()) {
+      const term = search.toLowerCase();
+      list = list.filter((report) =>
+        [
+          report.department,
+          report.manager?.name,
+          report.year,
+          report.weekNumber,
+          ...parseWeeklyClients(report.clients).flatMap((client) => [client.name, client.reason]),
+        ].some((value) => String(value || "").toLowerCase().includes(term)),
+      );
+    }
+    return list.sort((a, b) =>
+      new Date(b.scheduledDate || b.reportDate) - new Date(a.scheduledDate || a.reportDate),
+    );
+  }, [projectWeeklyVoiceUploads, selectedDate, search, filterMode]);
+
   const stats = useMemo(() => {
     const currentMonthPrefix = today.slice(0, 7);
     const thisMonthUploads = projectUploads.filter(
@@ -714,9 +866,26 @@ const HrUploads = ({ embedded = false }) => {
       screenshots: thisMonthReports.filter((report) => report.screenshotUrl).length,
     };
   }, [projectSeoUploads, today]);
-  const displayedStats = activeUploadType === "seo" ? seoStats : stats;
-  const displayedUploads = activeUploadType === "seo" ? filteredSeoUploads : filteredUploads;
-  const displayedLoading = activeUploadType === "seo" ? seoLoading : loading;
+  const weeklyVoiceStats = useMemo(() => {
+    const currentMonthPrefix = today.slice(0, 7);
+    const thisMonthReports = projectWeeklyVoiceUploads.filter(
+      (report) => dateKey(report.scheduledDate || report.reportDate).slice(0, 7) === currentMonthPrefix,
+    );
+    return {
+      total: thisMonthReports.length,
+      audio: thisMonthReports.filter((report) => report.audioUrl || normalizeUrlList(report.audioUrls).length).length,
+      screenshots: thisMonthReports.filter((report) => normalizeUrlList(report.screenshots).length).length,
+    };
+  }, [projectWeeklyVoiceUploads, today]);
+  const displayedStats = activeUploadType === "seo"
+    ? seoStats
+    : activeUploadType === "weekly-voice" ? weeklyVoiceStats : stats;
+  const displayedUploads = activeUploadType === "seo"
+    ? filteredSeoUploads
+    : activeUploadType === "weekly-voice" ? filteredWeeklyVoiceUploads : filteredUploads;
+  const displayedLoading = activeUploadType === "seo"
+    ? seoLoading
+    : activeUploadType === "weekly-voice" ? weeklyVoiceLoading : loading;
 
   // ─────────────────────────────────────────────────────
   return (
@@ -727,11 +896,15 @@ const HrUploads = ({ embedded = false }) => {
           <div>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl flex items-center gap-2">
               <FolderOpen className="text-indigo-600" size={28} />
-              {activeUploadType === "seo" ? "SEO Report Uploads" : "Content Calendar Uploads"}
+              {activeUploadType === "seo"
+                ? "SEO Report Uploads"
+                : activeUploadType === "weekly-voice" ? "Weekly Voice Report Uploads" : "Content Calendar Uploads"}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {activeUploadType === "seo"
                 ? "View submitted SEO reports, spreadsheets, and screenshots."
+                : activeUploadType === "weekly-voice"
+                  ? "View submitted weekly voice recordings, screenshots, and submission status."
                 : "View and manage uploads sourced directly from the Content Calendar (Monthly Sheets)."}
             </p>
           </div>
@@ -769,6 +942,22 @@ const HrUploads = ({ embedded = false }) => {
             SEO Report Uploads
           </button>
         )}
+        {canViewWeeklyVoiceUploads && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveUploadType("weekly-voice");
+              setSelectedProjectId("");
+            }}
+            className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+              activeUploadType === "weekly-voice"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Weekly Voice Report Uploads
+          </button>
+        )}
       </div>
 
       {/* Statistics Cards */}
@@ -787,7 +976,7 @@ const HrUploads = ({ embedded = false }) => {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
-              {activeUploadType === "seo" ? "Reports this month" : "This Month"}
+              {activeUploadType === "seo" || activeUploadType === "weekly-voice" ? "Reports this month" : "This Month"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">{displayedStats.total}</p>
           </div>
@@ -800,10 +989,12 @@ const HrUploads = ({ embedded = false }) => {
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
               {activeUploadType === "seo"
                 ? "With report sheet"
+                : activeUploadType === "weekly-voice"
+                  ? "With recording"
                 : isManager && selectedProjectId ? "Uploaded / approved" : "Done"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">
-              {activeUploadType === "seo" ? seoStats.sheets : stats.done}
+              {activeUploadType === "seo" ? seoStats.sheets : activeUploadType === "weekly-voice" ? weeklyVoiceStats.audio : stats.done}
             </p>
           </div>
         </div>
@@ -815,10 +1006,12 @@ const HrUploads = ({ embedded = false }) => {
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
               {activeUploadType === "seo"
                 ? "With screenshot"
+                : activeUploadType === "weekly-voice"
+                  ? "With screenshots"
                 : isManager && selectedProjectId ? "Not OK / pending" : "Pending"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">
-              {activeUploadType === "seo" ? seoStats.screenshots : stats.pending}
+              {activeUploadType === "seo" ? seoStats.screenshots : activeUploadType === "weekly-voice" ? weeklyVoiceStats.screenshots : stats.pending}
             </p>
           </div>
         </div>
@@ -855,7 +1048,9 @@ const HrUploads = ({ embedded = false }) => {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={activeUploadType === "seo"
               ? "Search project, client, keywords, or manager…"
-              : "Search project, client, or links…"}
+              : activeUploadType === "weekly-voice"
+                ? "Search project, department, or manager…"
+                : "Search project, client, or links…"}
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 transition shadow-sm"
           />
         </div>
@@ -905,11 +1100,13 @@ const HrUploads = ({ embedded = false }) => {
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
           <FolderOpen className="mx-auto mb-3 text-slate-300" size={40} />
           <p className="text-slate-500 font-medium">
-            {activeUploadType === "seo" ? "No SEO reports found." : "No uploads found."}
+            {activeUploadType === "seo"
+              ? "No SEO reports found."
+              : activeUploadType === "weekly-voice" ? "No weekly voice reports found." : "No uploads found."}
           </p>
           <p className="text-slate-400 text-sm mt-1">
             {filterMode === "date"
-              ? `No ${activeUploadType === "seo" ? "reports" : "entries"} found for ${formatDate(selectedDate + "T00:00:00")}${activeUploadType === "seo" ? "." : " in the content calendar."}`
+              ? `No ${activeUploadType === "content" ? "entries" : "reports"} found for ${formatDate(selectedDate + "T00:00:00")}${activeUploadType === "content" ? " in the content calendar." : "."}`
               : "No entries yet."}
           </p>
         </div>
@@ -921,6 +1118,8 @@ const HrUploads = ({ embedded = false }) => {
           </p>
           {activeUploadType === "seo"
             ? filteredSeoUploads.map((item) => <SeoReportUploadCard key={item.id} item={item} />)
+            : activeUploadType === "weekly-voice"
+              ? filteredWeeklyVoiceUploads.map((item) => <WeeklyVoiceUploadCard key={item.id} item={item} />)
             : filteredUploads.map((item) => (
               <UploadCard
                 key={item.id}

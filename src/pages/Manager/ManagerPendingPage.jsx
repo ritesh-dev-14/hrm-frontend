@@ -775,6 +775,8 @@ export default function ManagerPendingPage() {
                             onClick={() =>
                               navigate("/manager/weekly-voice-report", {
                                 state: {
+                                scheduledDate: item.date,
+                                projectId: item.projectId,
                                   department:
                                     activeCategoryConfig?.deptTab ||
                                     (item.department === "SEO"
