@@ -822,40 +822,20 @@ const SMMManagerView = ({ projectId, initialProject = null }) => {
     try {
       setIsPatchingDay(true);
 
-      const activeDays = selectedCalendar.days.filter(
-        (day) =>
-          day.id ||
-          (day.reelType && day.reelType !== "NONE") ||
-          (day.postType && day.postType !== "NONE") ||
-          (day.title && day.title.trim() !== "") ||
-          (day.referenceLinks && day.referenceLinks.length > 0) ||
-          (day.script && day.script.trim() !== "") ||
-          (day.description && day.description.trim() !== "") ||
-          (day.submissionLinks && day.submissionLinks.length > 0) ||
-          (day.contentUploadLinks && day.contentUploadLinks.length > 0) ||
-          (day.videoUploadLinks && day.videoUploadLinks.length > 0),
-      );
-
-      const cleanedDays = activeDays.map((day) => {
-        const dayObj = { date: day.date };
-
-        if (day.id) dayObj.id = day.id;
-        if (day.reelType && day.reelType !== "NONE")
-          dayObj.reelType = day.reelType;
-        if (day.postType && day.postType !== "NONE")
-          dayObj.postType = day.postType;
-        if (day.title && day.title.trim() !== "") dayObj.title = day.title;
-        if (day.videoType) dayObj.videoType = day.videoType;
-        dayObj.referenceLinks = day.referenceLinks || [];
-        if (day.submissionLinks && day.submissionLinks.length > 0)
-          dayObj.submissionLinks = day.submissionLinks;
-        dayObj.contentUploadLinks = day.contentUploadLinks || [];
-        dayObj.videoUploadLinks = day.videoUploadLinks || [];
-        if (day.script && day.script.trim() !== "") dayObj.script = day.script;
-        if (day.description && day.description.trim() !== "")
-          dayObj.description = day.description;
-
-        return dayObj;
+      const cleanedDays = selectedCalendar.days.map((day) => {
+        return {
+          ...(day.id ? { id: day.id } : {}),
+          date: day.date,
+          reelType: day.reelType && day.reelType !== "NONE" ? day.reelType : null,
+          postType: day.postType && day.postType !== "NONE" ? day.postType : null,
+          videoType: day.videoType || null,
+          title: day.title || "",
+          referenceLinks: day.referenceLinks || [],
+          contentUploadLinks: day.contentUploadLinks || [],
+          videoUploadLinks: day.videoUploadLinks || [],
+          script: day.script || "",
+          description: day.description || "",
+        };
       });
 
       const payload = {
@@ -881,10 +861,9 @@ const SMMManagerView = ({ projectId, initialProject = null }) => {
       const resData = response.data ? response.data : response;
 
       if (resData && resData.success) {
+        setSelectedCalendar(padCalendarDays(resData.data));
         alert("Tactical timeline entries synchronized successfully!");
         fetchMonthlySheets();
-        // Re-pull the day-level detail so submission links stay accurate post-save
-        fetchMonthlySheetDetail(selectedCalendar.id);
       } else {
         alert(
           resData?.message ||
