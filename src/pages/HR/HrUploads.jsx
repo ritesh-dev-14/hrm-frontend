@@ -13,6 +13,7 @@ import {
   CheckCircle,
   XCircle,
   X,
+  FileText,
 } from "lucide-react";
 import API from "../../services/api";
 import { toast } from "react-toastify";
@@ -334,14 +335,89 @@ function UploadCard({ item, user, onUpdateStatus }) {
   );
 }
 
+function SeoReportUploadCard({ item }) {
+  const sheetUrl = getSafeExternalUrl(item.sheetUrl);
+  const screenshotUrl = getSafeExternalUrl(item.screenshotUrl);
+  const projectName = item.project?.projectName || "SEO project";
+  const clientName = item.project?.clientName;
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold text-slate-900">{projectName}</h3>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+              Report uploaded
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {clientName ? `${clientName} · ` : ""}
+            {formatDate(item.checkDate)}
+            {item.manager?.name ? ` · Submitted by ${item.manager.name}` : ""}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+            <span>Ranking: <strong className="text-slate-800">{item.rankingNo}</strong></span>
+            {item.keywords?.length > 0 && (
+              <span>Keywords: {item.keywords.join(", ")}</span>
+            )}
+          </div>
+          {item.remarks && (
+            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{item.remarks}</p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {sheetUrl && (
+              <a
+                href={sheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+              >
+                <FileText size={14} /> Open report sheet
+              </a>
+            )}
+            {screenshotUrl && (
+              <a
+                href={screenshotUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"
+              >
+                <Eye size={14} /> View screenshot
+              </a>
+            )}
+          </div>
+        </div>
+        {screenshotUrl && (
+          <a
+            href={screenshotUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block h-28 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:w-40"
+            aria-label={`View SEO report screenshot for ${projectName}`}
+          >
+            <img src={screenshotUrl} alt="" className="h-full w-full object-cover" />
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}
+
 // ─────────────────────────────────────────────────────────
 // Main Page
 // ─────────────────────────────────────────────────────────
 const HrUploads = ({ embedded = false }) => {
   const { user } = useAuth();
   const isManager = user?.role === "MANAGER";
+  const canViewSeoUploads = [user?.role, ...(user?.roles || [])].some((role) =>
+    ["ADMIN", "HR", "MANAGER", "EA", "COORDINATOR"].includes(String(role || "").toUpperCase()),
+  );
+  const [activeUploadType, setActiveUploadType] = useState("content");
   const [uploads, setUploads] = useState([]);
+  const [seoUploads, setSeoUploads] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [seoLoading, setSeoLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedDate, setSelectedDate] = useState(todayISO());
@@ -392,25 +468,64 @@ const HrUploads = ({ embedded = false }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (activeUploadType !== "seo") return undefined;
+    let active = true;
+    const loadSeoUploads = async () => {
+      setSeoLoading(true);
+      try {
+        const response = await API.get("/api/seo-reports/uploads");
+        if (active) setSeoUploads(response.data?.data || []);
+      } catch (error) {
+        if (active) toast.error(error.response?.data?.message || "Failed to load SEO reports");
+      } finally {
+        if (active) setSeoLoading(false);
+      }
+    };
+    loadSeoUploads();
+    return () => {
+      active = false;
+    };
+  }, [activeUploadType]);
+
   const projectOptions = useMemo(() => {
     const projectsById = new Map();
-    uploads.forEach((upload) => {
-      if (upload.projectId && !projectsById.has(upload.projectId)) {
-        projectsById.set(upload.projectId, {
-          id: upload.projectId,
-          projectName: upload.projectName,
-          clientName: upload.clientName,
-        });
-      }
-    });
+    if (activeUploadType === "seo") {
+      seoUploads.forEach((report) => {
+        if (report.projectId && !projectsById.has(report.projectId)) {
+          projectsById.set(report.projectId, {
+            id: report.projectId,
+            projectName: report.project?.projectName || "SEO project",
+            clientName: report.project?.clientName || "-",
+          });
+        }
+      });
+    } else {
+      uploads.forEach((upload) => {
+        if (upload.projectId && !projectsById.has(upload.projectId)) {
+          projectsById.set(upload.projectId, {
+            id: upload.projectId,
+            projectName: upload.projectName,
+            clientName: upload.clientName,
+          });
+        }
+      });
+    }
     return [...projectsById.values()].sort((a, b) => a.projectName.localeCompare(b.projectName));
-  }, [uploads]);
+  }, [activeUploadType, seoUploads, uploads]);
 
   const projectUploads = useMemo(
     () => selectedProjectId
       ? uploads.filter((upload) => upload.projectId === selectedProjectId)
       : uploads,
     [uploads, selectedProjectId],
+  );
+
+  const projectSeoUploads = useMemo(
+    () => selectedProjectId
+      ? seoUploads.filter((report) => report.projectId === selectedProjectId)
+      : seoUploads,
+    [seoUploads, selectedProjectId],
   );
 
   useEffect(() => {
@@ -555,6 +670,27 @@ const HrUploads = ({ embedded = false }) => {
     return list.sort((a, b) => new Date(b.uploadDate) - new Date(a.uploadDate));
   }, [projectUploads, selectedDate, search, filterMode, today]);
 
+  const filteredSeoUploads = useMemo(() => {
+    let list = [...projectSeoUploads];
+    if (filterMode === "date" && selectedDate) {
+      list = list.filter((report) => dateKey(report.checkDate) === selectedDate);
+    }
+    if (search.trim()) {
+      const term = search.toLowerCase();
+      list = list.filter((report) =>
+        [
+          report.project?.projectName,
+          report.project?.clientName,
+          report.manager?.name,
+          report.keywords?.join(" "),
+          report.remarks,
+          report.rankingNo,
+        ].some((value) => String(value || "").toLowerCase().includes(term)),
+      );
+    }
+    return list.sort((a, b) => new Date(b.checkDate) - new Date(a.checkDate));
+  }, [projectSeoUploads, selectedDate, search, filterMode]);
+
   const stats = useMemo(() => {
     const currentMonthPrefix = today.slice(0, 7);
     const thisMonthUploads = projectUploads.filter(
@@ -567,6 +703,21 @@ const HrUploads = ({ embedded = false }) => {
     return { total, done, pending };
   }, [projectUploads, today]);
 
+  const seoStats = useMemo(() => {
+    const currentMonthPrefix = today.slice(0, 7);
+    const thisMonthReports = projectSeoUploads.filter(
+      (report) => dateKey(report.checkDate).slice(0, 7) === currentMonthPrefix,
+    );
+    return {
+      total: thisMonthReports.length,
+      sheets: thisMonthReports.filter((report) => report.sheetUrl).length,
+      screenshots: thisMonthReports.filter((report) => report.screenshotUrl).length,
+    };
+  }, [projectSeoUploads, today]);
+  const displayedStats = activeUploadType === "seo" ? seoStats : stats;
+  const displayedUploads = activeUploadType === "seo" ? filteredSeoUploads : filteredUploads;
+  const displayedLoading = activeUploadType === "seo" ? seoLoading : loading;
+
   // ─────────────────────────────────────────────────────
   return (
     <div className={embedded ? "" : "min-h-screen bg-slate-50 p-4 sm:p-8"}>
@@ -576,15 +727,49 @@ const HrUploads = ({ embedded = false }) => {
           <div>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl flex items-center gap-2">
               <FolderOpen className="text-indigo-600" size={28} />
-              Content Calendar Uploads
+              {activeUploadType === "seo" ? "SEO Report Uploads" : "Content Calendar Uploads"}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              View and manage uploads sourced directly from the Content Calendar
-              (Monthly Sheets).
+              {activeUploadType === "seo"
+                ? "View submitted SEO reports, spreadsheets, and screenshots."
+                : "View and manage uploads sourced directly from the Content Calendar (Monthly Sheets)."}
             </p>
           </div>
         </div>
       )}
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveUploadType("content");
+            setSelectedProjectId("");
+          }}
+          className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+            activeUploadType === "content"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          Content Calendar Uploads
+        </button>
+        {canViewSeoUploads && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveUploadType("seo");
+              setSelectedProjectId("");
+            }}
+            className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+              activeUploadType === "seo"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            SEO Report Uploads
+          </button>
+        )}
+      </div>
 
       {/* Statistics Cards */}
       {isManager && selectedProjectId && (
@@ -601,8 +786,10 @@ const HrUploads = ({ embedded = false }) => {
             <CalendarDays size={28} />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">This Month</p>
-            <p className="text-3xl font-black text-slate-800 leading-none">{stats.total}</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
+              {activeUploadType === "seo" ? "Reports this month" : "This Month"}
+            </p>
+            <p className="text-3xl font-black text-slate-800 leading-none">{displayedStats.total}</p>
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-[0_4px_20px_rgb(0,0,0,0.03)] flex items-center gap-5 transition hover:shadow-[0_4px_20px_rgb(0,0,0,0.06)]">
@@ -611,9 +798,13 @@ const HrUploads = ({ embedded = false }) => {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
-              {isManager && selectedProjectId ? "Uploaded / approved" : "Done"}
+              {activeUploadType === "seo"
+                ? "With report sheet"
+                : isManager && selectedProjectId ? "Uploaded / approved" : "Done"}
             </p>
-            <p className="text-3xl font-black text-slate-800 leading-none">{stats.done}</p>
+            <p className="text-3xl font-black text-slate-800 leading-none">
+              {activeUploadType === "seo" ? seoStats.sheets : stats.done}
+            </p>
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-[0_4px_20px_rgb(0,0,0,0.03)] flex items-center gap-5 transition hover:shadow-[0_4px_20px_rgb(0,0,0,0.06)]">
@@ -622,9 +813,13 @@ const HrUploads = ({ embedded = false }) => {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
-              {isManager && selectedProjectId ? "Not OK / pending" : "Pending"}
+              {activeUploadType === "seo"
+                ? "With screenshot"
+                : isManager && selectedProjectId ? "Not OK / pending" : "Pending"}
             </p>
-            <p className="text-3xl font-black text-slate-800 leading-none">{stats.pending}</p>
+            <p className="text-3xl font-black text-slate-800 leading-none">
+              {activeUploadType === "seo" ? seoStats.screenshots : stats.pending}
+            </p>
           </div>
         </div>
       </div>
@@ -658,7 +853,9 @@ const HrUploads = ({ embedded = false }) => {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search project, client, or links…"
+            placeholder={activeUploadType === "seo"
+              ? "Search project, client, keywords, or manager…"
+              : "Search project, client, or links…"}
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 transition shadow-sm"
           />
         </div>
@@ -702,32 +899,36 @@ const HrUploads = ({ embedded = false }) => {
       </div>
 
       {/* Results */}
-      {loading ? (
+      {displayedLoading ? (
         <ProfessionalLoader text="Loading. Please wait..." />
-      ) : filteredUploads.length === 0 ? (
+      ) : displayedUploads.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
           <FolderOpen className="mx-auto mb-3 text-slate-300" size={40} />
-          <p className="text-slate-500 font-medium">No uploads found.</p>
+          <p className="text-slate-500 font-medium">
+            {activeUploadType === "seo" ? "No SEO reports found." : "No uploads found."}
+          </p>
           <p className="text-slate-400 text-sm mt-1">
             {filterMode === "date"
-              ? `No entries found for ${formatDate(selectedDate + "T00:00:00")} in the content calendar.`
+              ? `No ${activeUploadType === "seo" ? "reports" : "entries"} found for ${formatDate(selectedDate + "T00:00:00")}${activeUploadType === "seo" ? "." : " in the content calendar."}`
               : "No entries yet."}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
           <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
-            {filteredUploads.length} result
-            {filteredUploads.length !== 1 ? "s" : ""}
+            {displayedUploads.length} result
+            {displayedUploads.length !== 1 ? "s" : ""}
           </p>
-          {filteredUploads.map((item) => (
-            <UploadCard
-              key={item.id}
-              item={item}
-              user={user}
-              onUpdateStatus={handleUpdateStatus}
-            />
-          ))}
+          {activeUploadType === "seo"
+            ? filteredSeoUploads.map((item) => <SeoReportUploadCard key={item.id} item={item} />)
+            : filteredUploads.map((item) => (
+              <UploadCard
+                key={item.id}
+                item={item}
+                user={user}
+                onUpdateStatus={handleUpdateStatus}
+              />
+            ))}
         </div>
       )}
 

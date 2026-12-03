@@ -212,6 +212,14 @@ export default function ManagerPendingPage() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const handleManagerStatus = (event) => {
+      if (event.detail) setStatus(event.detail);
+    };
+    window.addEventListener("manager-logout-status", handleManagerStatus);
+    return () => window.removeEventListener("manager-logout-status", handleManagerStatus);
+  }, []);
+
   const handleView = async (assignmentId) => {
     try {
       setError("");
@@ -727,6 +735,7 @@ export default function ManagerPendingPage() {
                   const id = item.assignmentId || item.id || item.projectId || index;
                   const isEaTask = activeCategory === "ea";
                   const isMetaAds = activeCategory === "metaAds";
+                  const isSeoReport = activeCategory === "seo";
                   const isVoiceReport = activeCategory === "voiceReports" || activeCategory.startsWith("voice");
                   const submitted = itemStatus(item) === "SUBMITTED";
                   return (
@@ -811,11 +820,15 @@ export default function ManagerPendingPage() {
                             <>
                               <button
                                 type="button"
-                                onClick={() => navigate(`/project/${item.projectId}`)}
+                                onClick={() => navigate(
+                                  isSeoReport
+                                    ? `/project/${item.projectId}?seoReportDate=${item.date || today}`
+                                    : `/project/${item.projectId}`,
+                                )}
                                 className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-600"
                               >
-                                <Eye size={14} />
-                                View Project
+                                {isSeoReport ? <CheckCircle2 size={14} /> : <Eye size={14} />}
+                                {isSeoReport ? "Submit SEO Report" : "View Project"}
                               </button>
                               {isMetaAds && (
                                 <button

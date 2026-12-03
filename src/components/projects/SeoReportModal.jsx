@@ -16,11 +16,11 @@ import {
 } from "lucide-react";
 import API from "../../services/api";
 
-const SeoReportModal = ({ projectId, clientPhone = "", report = null, onClose, onSuccess }) => {
+const SeoReportModal = ({ projectId, clientPhone = "", report = null, initialCheckDate = "", onClose, onSuccess }) => {
   const [keywords, setKeywords] = useState(report?.keywords?.length ? report.keywords : [""]);
   const [clientContactNumber, setClientContactNumber] = useState(report?.clientContactNumber || clientPhone);
   const [rankingNo, setRankingNo] = useState(report?.rankingNo?.toString() || "");
-  const [checkDate, setCheckDate] = useState(report?.checkDate ? new Date(report.checkDate).toISOString().slice(0, 10) : "");
+  const [checkDate, setCheckDate] = useState(report?.checkDate ? new Date(report.checkDate).toISOString().slice(0, 10) : initialCheckDate);
   const [sheetUrl, setSheetUrl] = useState(report?.sheetUrl || "");
   const [remarks, setRemarks] = useState(report?.remarks || "");
   const [screenshot, setScreenshot] = useState(null);

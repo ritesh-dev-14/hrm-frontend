@@ -18,11 +18,6 @@ export const getLocalDateString = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
-const isMonday = (date) => {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 1;
-};
-
 export const getManagerPendingCategories = (status = {}) => {
   const allVoice = firstArray(status.pendingWeeklyVoiceReports);
   const isMatchDept = (r, keyword) => {
@@ -90,32 +85,27 @@ export const submitMarketingUnableReason = async ({ projectId, clientName, reaso
 };
 
 export const getManagerPendingSeoProjects = async (date = getLocalDateString()) => {
-  if (!isMonday(date)) return [];
-
-  const [projectsResponse, reportResponse] = await Promise.all([
-    API.get("/api/projects/assigned"),
-    API.get("/api/daily-report", { params: { date, department: "seo" } }),
-  ]);
-  const assignedProjects = Array.isArray(projectsResponse?.data?.data)
-    ? projectsResponse.data.data
-    : [];
-  const assignedSeoIds = new Set(
-    assignedProjects
-      .filter((project) => String(project.department?.name || "").toLowerCase().includes("seo"))
-      .map((project) => String(project.id)),
-  );
-  const seoProjects = reportResponse?.data?.data?.seo;
-  return (Array.isArray(seoProjects) ? seoProjects : [])
-    .filter((project) => !project.report?.hasReport && assignedSeoIds.has(String(project.projectId)))
-    .map((project) => ({
-      ...project,
-      projectId: project.projectId,
+  const response = await API.get("/api/seo-reports/calendar", {
+    params: { from: date, to: date },
+  });
+  const entries = Array.isArray(response?.data?.data) ? response.data.data : [];
+  return entries
+    .filter((entry) => !entry.report)
+    .map((entry) => ({
+      id: entry.id,
+      calendarEntryId: entry.id,
+      projectId: entry.projectId,
+      projectName: entry.project?.projectName || "SEO project",
+      clientName: entry.project?.clientName || null,
+      department: "SEO",
+      unableToSubmitReason: entry.unableSubmission?.reason || null,
       status: "PENDING",
       date,
+      workDate: `${date}T00:00:00`,
     }));
 };
 
-export const refreshManagerLogoutStatus = async () => {
+export const refreshManagerLogoutStatus = async (forceRefresh = false) => {
   const rawUser = localStorage.getItem("user");
   const user = rawUser ? JSON.parse(rawUser) : null;
 
@@ -124,6 +114,11 @@ export const refreshManagerLogoutStatus = async () => {
 
   if (!isManager) {
     return { canLogout: true, skipped: true };
+  }
+
+  if (forceRefresh) {
+    managerStatusCache = null;
+    managerStatusCachedAt = 0;
   }
 
   if (managerStatusCache && Date.now() - managerStatusCachedAt < 5000) {

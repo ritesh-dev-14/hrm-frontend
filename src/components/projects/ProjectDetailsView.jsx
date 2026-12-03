@@ -28,9 +28,9 @@ import API from "../../services/api";
 import SeoReportModal from "./SeoReportModal";
 import ProfessionalLoader from "../ProfessionalLoader";
 import { notifyError, notifySuccess } from "../../utils/toast";
-import { getLocalDateString } from "../../utils/managerLogoutStatus";
+import { getLocalDateString, refreshManagerLogoutStatus } from "../../utils/managerLogoutStatus";
 
-const ProjectDetailsView = ({ projectId, onBack, userRole = "" }) => {
+const ProjectDetailsView = ({ projectId, onBack, userRole = "", initialSeoReportDate = "" }) => {
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -59,7 +59,9 @@ const ProjectDetailsView = ({ projectId, onBack, userRole = "" }) => {
   });
 
   // SEO Report states
-  const [showSeoModal, setShowSeoModal] = useState(false);
+  const [showSeoModal, setShowSeoModal] = useState(
+    () => userRole?.toUpperCase() === "MANAGER" && /^\d{4}-\d{2}-\d{2}$/.test(initialSeoReportDate),
+  );
   const [editingSeoReport, setEditingSeoReport] = useState(null);
   const [seoReports, setSeoReports] = useState([]);
   const [seoUnableSubmissions, setSeoUnableSubmissions] = useState([]);
@@ -1343,8 +1345,12 @@ const ProjectDetailsView = ({ projectId, onBack, userRole = "" }) => {
           key="new-seo-report"
           projectId={projectId}
           clientPhone={project?.seoContact || project?.phone || ""}
+          initialCheckDate={initialSeoReportDate}
           onClose={() => setShowSeoModal(false)}
-          onSuccess={() => fetchSeoReports(projectId)}
+          onSuccess={() => {
+            fetchSeoReports(projectId);
+            if (isManager) refreshManagerLogoutStatus(true);
+          }}
         />
       )}
       {editingSeoReport && (

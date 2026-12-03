@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import API from "../../services/api";
 import ProfessionalLoader from "../ProfessionalLoader";
@@ -19,6 +19,8 @@ const MARKETING_DEPT_KEYS = ["marketing", "performance marketing"];
 
 const ProjectDetailsWrapper = () => {
   const { id, campaignId } = useParams();
+  const [searchParams] = useSearchParams();
+  const seoReportDate = searchParams.get("seoReportDate") || "";
   const { user } = useAuth();
   const userRoles = useMemo(() => getUserRoles(user), [user]);
   const hasRole = (...allowedRoles) => allowedRoles.some((allowedRole) => userRoles.includes(allowedRole));
@@ -98,6 +100,7 @@ const ProjectDetailsWrapper = () => {
           <ProjectDetailsView
             projectId={id}
             userRole={user?.role}
+            initialSeoReportDate={seoReportDate}
             onBack={() => window.history.back()}
           />,
         );

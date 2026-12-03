@@ -80,6 +80,7 @@ const ManagerIncentiveReport = lazy(() => import("../pages/HR/ManagerIncentiveRe
 const MarketingProjectsPage = lazy(() => import("../pages/MarketingProjectsPage.jsx"));
 const SocialMediaProjectsPage = lazy(() => import("../pages/SocialMediaProjectsPage.jsx"));
 const SEOProjectsPage = lazy(() => import("../pages/SEOProjectsPage.jsx"));
+const SeoCalendarPage = lazy(() => import("../pages/SeoCalendarPage.jsx"));
 const WebDevelopmentProjectsPage = lazy(() => import("../pages/WebDevelopmentProjectsPage.jsx"));
 const ProjectOnboardingPage = lazy(() => import("../pages/ProjectOnboardingPage.jsx"));
 const DailyDepartmentReportPage = lazy(() => import("../pages/DailyDepartmentReportPage"));
@@ -393,6 +394,17 @@ export const AppRoutes = () => {
             element={
               hasRole("ADMIN", "HR", "EA", "COORDINATOR", "MANAGER") ? (
                 <SEOProjectsPage />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
+            }
+          />
+
+          <Route
+            path="/seo-calendar"
+            element={
+              hasRole("ADMIN", "HR", "MANAGER") ? (
+                <SeoCalendarPage />
               ) : (
                 <Navigate to="/dashboard" replace />
               )
