@@ -459,16 +459,33 @@ const CreateTaskModal = ({ open, onClose, onTaskCreated, defaultDepartmentName =
   const selectedDeptObj = departments.find(
     (d) => d.id === formData.departmentId,
   );
+  const selectedDepartmentName = selectedDeptObj?.name?.toLowerCase() || "";
   const showConditionalFields =
-    selectedDeptObj?.name === "SEO" ||
-    selectedDeptObj?.name === "Social Media Department";
+    selectedDepartmentName.includes("seo") ||
+    selectedDepartmentName.includes("social media") ||
+    selectedDepartmentName.includes("smm");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+
+      if (name === "departmentId") {
+        const nextDepartment = departments.find((department) => department.id === value);
+        const nextDepartmentName = nextDepartment?.name?.toLowerCase() || "";
+        const nextIsConditionalDepartment =
+          nextDepartmentName.includes("seo") ||
+          nextDepartmentName.includes("social media") ||
+          nextDepartmentName.includes("smm");
+
+        if (!nextIsConditionalDepartment) {
+          next.renewalDate = "";
+          next.frequency = "";
+        }
+      }
+
+      return next;
+    });
     if (error) setError("");
   };
 
@@ -486,6 +503,16 @@ const CreateTaskModal = ({ open, onClose, onTaskCreated, defaultDepartmentName =
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (showConditionalFields && !formData.frequency) {
+      setError("Frequency is required for SEO and Social Media projects.");
+      return;
+    }
+    if (showConditionalFields && !formData.renewalDate) {
+      setError("Renewal date is required for SEO and Social Media projects.");
+      return;
+    }
+
     try {
       setLoading(true);
       setError("");
