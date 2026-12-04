@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -60,13 +60,17 @@ const isSocialMediaProject = (project) => {
 };
 
 const SocialMediaProjectsPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [allProjects, setAllProjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activationFilter, setActivationFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() => {
+    const page = Number(searchParams.get("page"));
+    return Number.isSafeInteger(page) && page > 0 ? page : 1;
+  });
   const [totalPages, setTotalPages] = useState(1);
   const [totalProjects, setTotalProjects] = useState(0);
   const [openModal, setOpenModal] = useState(false);
@@ -114,6 +118,19 @@ const SocialMediaProjectsPage = () => {
     }, 500);
     return () => clearTimeout(handler);
   }, [searchQuery, debouncedSearch]);
+
+  useEffect(() => {
+    const pageParam = currentPage > 1 ? String(currentPage) : null;
+    if (searchParams.get("page") === pageParam) return;
+
+    const nextSearchParams = new URLSearchParams(searchParams);
+    if (pageParam) {
+      nextSearchParams.set("page", pageParam);
+    } else {
+      nextSearchParams.delete("page");
+    }
+    setSearchParams(nextSearchParams, { replace: true });
+  }, [currentPage, searchParams, setSearchParams]);
 
   const loadData = async () => {
     try {
