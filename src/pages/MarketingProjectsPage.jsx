@@ -17,6 +17,7 @@ import ProfessionalLoader from "../components/ProfessionalLoader";
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { PRIORITY_CONFIG } from "../utils/clientTier";
 import CreateTaskButton from "../components/taskCreation/CreateTaskButton";
 import MetaAdsProjectModal from "../components/projects/MetaAdsProjectModal";
 
@@ -98,6 +99,7 @@ const MarketingProjectsPage = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [runningFilter, setRunningFilter] = useState("all");
   const [activationFilter, setActivationFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProjects, setTotalProjects] = useState(0);
@@ -139,6 +141,9 @@ const MarketingProjectsPage = () => {
       if (debouncedSearch) {
         params.append("search", debouncedSearch);
       }
+      if (priorityFilter !== "all") {
+        params.append("clientPriority", priorityFilter);
+      }
       if (activationFilter !== "all") {
         params.append("activation", activationFilter);
       } else if (runningFilter !== "all") {
@@ -179,7 +184,7 @@ const MarketingProjectsPage = () => {
 
   useEffect(() => {
     loadData();
-  }, [currentPage, debouncedSearch, runningFilter, activationFilter, role]);
+  }, [currentPage, debouncedSearch, runningFilter, activationFilter, priorityFilter, role]);
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -356,88 +361,122 @@ const MarketingProjectsPage = () => {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white/80 backdrop-blur-xl border border-slate-100 rounded-[2rem] p-4 md:p-6 shadow-sm"
+          className="bg-white/90 backdrop-blur-xl border border-slate-100 rounded-3xl p-4 md:p-5 shadow-sm"
         >
-          <div className="flex flex-col gap-3 md:flex-row">
-            <label className="flex shrink-0 flex-col justify-center gap-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Budget month
-              <input
-                type="month"
-                value={selectedBudgetMonth}
-                onChange={(event) => {
-                  if (event.target.value) setSelectedBudgetMonth(event.target.value);
-                }}
-                className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold tracking-normal text-slate-700 outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
-              />
-            </label>
-            <div className="relative w-full group">
-            <Search
-              size={18}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-pink-500 transition-colors"
-            />
-            <input
-              type="text"
-              placeholder="Search meta ads..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 text-sm font-medium outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10 transition-all bg-white"
-            />
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label className="flex w-full flex-col gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 sm:w-40">
+                Budget month
+                <input
+                  type="month"
+                  value={selectedBudgetMonth}
+                  onChange={(event) => {
+                    if (event.target.value) setSelectedBudgetMonth(event.target.value);
+                  }}
+                  className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold tracking-normal text-slate-700 outline-none transition focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+                />
+              </label>
+              <div className="group relative w-full sm:max-w-sm">
+                <Search
+                  size={18}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-pink-500"
+                />
+                <input
+                  type="text"
+                  aria-label="Search Meta Ads projects"
+                  placeholder="Search Meta Ads projects..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm font-medium outline-none transition focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
+                />
+              </div>
             </div>
-            <div
-              className="inline-flex h-12 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
-              role="group"
-              aria-label="Filter projects by ad running status"
-            >
-              {[
-                ["all", "All Ads"],
-                ["running", "Ads Running"],
-                ["not-running", "Ads Not Running"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={runningFilter === value}
-                  onClick={() => {
-                    setRunningFilter(value);
+
+            <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Ad delivery
+                </span>
+                <div
+                  className="inline-flex h-10 w-fit items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
+                  role="group"
+                  aria-label="Filter projects by ad running status"
+                >
+                  {[
+                    ["all", "All Ads"],
+                    ["running", "Ads Running"],
+                    ["not-running", "Ads Not Running"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={runningFilter === value}
+                      onClick={() => {
+                        setRunningFilter(value);
+                        setCurrentPage(1);
+                      }}
+                      className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
+                        runningFilter === value
+                          ? "bg-pink-500 text-white shadow-sm"
+                          : "text-slate-600 hover:bg-pink-50 hover:text-pink-600"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Project status
+                </span>
+                <div
+                  className="inline-flex h-10 w-fit items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
+                  role="group"
+                  aria-label="Filter projects by activation status"
+                >
+                  {[
+                    ["all", "All"],
+                    ["active", "Activated"],
+                    ["deactivated", "Deactivated"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={activationFilter === value}
+                      onClick={() => {
+                        setActivationFilter(value);
+                        setCurrentPage(1);
+                      }}
+                      className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
+                        activationFilter === value
+                          ? "bg-pink-500 text-white shadow-sm"
+                          : "text-slate-600 hover:bg-pink-50 hover:text-pink-600"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="flex flex-col gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Priority
+                <select
+                  aria-label="Filter projects by priority"
+                  value={priorityFilter}
+                  onChange={(event) => {
+                    setPriorityFilter(event.target.value);
                     setCurrentPage(1);
                   }}
-                  className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
-                    runningFilter === value
-                      ? "bg-pink-500 text-white shadow-sm"
-                      : "text-slate-600 hover:bg-pink-50 hover:text-pink-600"
-                  }`}
+                  className="h-10 min-w-36 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-slate-700 outline-none transition focus:border-pink-400 focus:ring-4 focus:ring-pink-500/10"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div
-              className="inline-flex h-12 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
-              role="group"
-              aria-label="Filter projects by activation status"
-            >
-              {[
-                ["all", "All"],
-                ["active", "Activated"],
-                ["deactivated", "Deactivated"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={activationFilter === value}
-                  onClick={() => {
-                    setActivationFilter(value);
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
-                    activationFilter === value
-                      ? "bg-pink-500 text-white shadow-sm"
-                      : "text-slate-600 hover:bg-pink-50 hover:text-pink-600"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+                  <option value="all">All priorities</option>
+                  <option value="unset">Not set</option>
+                  {Object.entries(PRIORITY_CONFIG).map(([value, config]) => (
+                    <option key={value} value={value}>{config.label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         </motion.div>
@@ -454,7 +493,7 @@ const MarketingProjectsPage = () => {
               No Meta Ads Found
             </h3>
             <p className="text-sm font-medium text-slate-500 max-w-sm">
-              {searchQuery || runningFilter !== "all" || activationFilter !== "all"
+              {searchQuery || runningFilter !== "all" || activationFilter !== "all" || priorityFilter !== "all"
                 ? "No projects match your search. Try a different keyword."
                 : "There are no projects assigned to the Marketing Department yet."}
             </p>

@@ -17,6 +17,7 @@ import { toast } from "react-toastify";
 
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { PRIORITY_CONFIG } from "../utils/clientTier";
 import ReasonModal from "../components/projects/ReasonModal";
 import ProfessionalLoader from "../components/ProfessionalLoader";
 import CreateTaskButton from "../components/taskCreation/CreateTaskButton";
@@ -64,6 +65,7 @@ const SocialMediaProjectsPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activationFilter, setActivationFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProjects, setTotalProjects] = useState(0);
@@ -124,6 +126,9 @@ const SocialMediaProjectsPage = () => {
       if (activationFilter !== "all") {
         params.append("activation", activationFilter);
       }
+      if (priorityFilter !== "all") {
+        params.append("clientPriority", priorityFilter);
+      }
       if (debouncedSearch) {
         params.append("search", debouncedSearch);
       }
@@ -147,7 +152,7 @@ const SocialMediaProjectsPage = () => {
 
   useEffect(() => {
     loadData();
-  }, [currentPage, debouncedSearch, activationFilter]);
+  }, [currentPage, debouncedSearch, activationFilter, priorityFilter]);
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -228,50 +233,74 @@ const SocialMediaProjectsPage = () => {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white/80 backdrop-blur-xl border border-slate-100 rounded-[2rem] p-4 md:p-6 shadow-sm"
+          className="bg-white/90 backdrop-blur-xl border border-slate-100 rounded-3xl p-4 md:p-5 shadow-sm"
         >
-          <div className="flex flex-col gap-3 md:flex-row">
-            <div className="relative w-full group">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="group relative w-full sm:w-80">
               <Search
                 size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-500 transition-colors"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-cyan-500"
               />
               <input
                 type="text"
+                aria-label="Search social media projects"
                 placeholder="Search social media projects..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 text-sm font-medium outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 transition-all bg-white"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm font-medium outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10"
               />
             </div>
-            <div
-              className="inline-flex h-12 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
-              role="group"
-              aria-label="Filter projects by activation status"
-            >
-              {[
-                ["all", "All"],
-                ["active", "Activated"],
-                ["deactivated", "Deactivated"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={activationFilter === value}
-                  onClick={() => {
-                    setActivationFilter(value);
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
-                    activationFilter === value
-                      ? "bg-cyan-500 text-white shadow-sm"
-                      : "text-slate-600 hover:bg-cyan-50 hover:text-cyan-600"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Project status
+              </span>
+              <div
+                className="inline-flex h-10 w-fit items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
+                role="group"
+                aria-label="Filter projects by activation status"
+              >
+                {[
+                  ["all", "All"],
+                  ["active", "Activated"],
+                  ["deactivated", "Deactivated"],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={activationFilter === value}
+                    onClick={() => {
+                      setActivationFilter(value);
+                      setCurrentPage(1);
+                    }}
+                    className={`h-full rounded-lg px-3 text-xs font-bold transition-colors ${
+                      activationFilter === value
+                        ? "bg-cyan-500 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-cyan-50 hover:text-cyan-600"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
+            <label className="flex flex-col gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Priority
+              <select
+                aria-label="Filter projects by priority"
+                value={priorityFilter}
+                onChange={(event) => {
+                  setPriorityFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-10 min-w-36 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-slate-700 outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10"
+              >
+                <option value="all">All priorities</option>
+                <option value="unset">Not set</option>
+                {Object.entries(PRIORITY_CONFIG).map(([value, config]) => (
+                  <option key={value} value={value}>{config.label}</option>
+                ))}
+              </select>
+            </label>
           </div>
         </motion.div>
 
@@ -287,7 +316,7 @@ const SocialMediaProjectsPage = () => {
               No Social Media Projects Found
             </h3>
             <p className="text-sm font-medium text-slate-500 max-w-sm">
-              {searchQuery || activationFilter !== "all"
+              {searchQuery || activationFilter !== "all" || priorityFilter !== "all"
                 ? "No projects match your search. Try a different keyword."
                 : "There are no projects assigned to the Social Media Department yet."}
             </p>
