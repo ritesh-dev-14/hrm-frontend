@@ -21,6 +21,7 @@ const ProjectDetailsWrapper = () => {
   const { id, campaignId } = useParams();
   const [searchParams] = useSearchParams();
   const seoReportDate = searchParams.get("seoReportDate") || "";
+  const metaAdsReportDate = searchParams.get("metaAdsReportDate") || "";
   const { user } = useAuth();
   const userRoles = useMemo(() => getUserRoles(user), [user]);
   const hasRole = (...allowedRoles) => allowedRoles.some((allowedRole) => userRoles.includes(allowedRole));
@@ -77,7 +78,14 @@ const ProjectDetailsWrapper = () => {
 
     // Marketing department → Performance Marketing View (for ALL roles)
     if (MARKETING_DEPT_KEYS.some((key) => normalised.includes(key))) {
-      return withPendingSection(<PerformanceMarketingManagerView projectId={id} campaignId={campaignId} initialProject={project} />);
+      return withPendingSection(
+        <PerformanceMarketingManagerView
+          projectId={id}
+          campaignId={campaignId}
+          initialProject={project}
+          initialReportDate={metaAdsReportDate}
+        />,
+      );
     }
 
     // Web Development projects use the dedicated web development workspace for every role.

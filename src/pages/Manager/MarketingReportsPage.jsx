@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "../../context/AuthContext";
 import API from "../../services/api";
+import { refreshManagerLogoutStatus } from "../../utils/managerLogoutStatus";
 import {
   TrendingUp,
   Plus,
@@ -54,7 +55,8 @@ export default function MarketingReportsPage() {
 
   const [projects, setProjects] = useState([]);
   const [reports, setReports] = useState([]);
-  const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitInFlight = useRef(false);
@@ -75,14 +77,20 @@ export default function MarketingReportsPage() {
   useEffect(() => {
     const loadProjects = async () => {
       try {
-        const res = await API.get("/api/projects");
-        const all = Array.isArray(res.data)
-          ? res.data
-          : res.data?.data || res.data?.projects || [];
-        const mine = all.filter((p) =>
-          p.assignments?.some((a) => a.managerId === user?.id)
+        const firstResponse = await API.get("/api/projects", {
+          params: { limit: 100, page: 1, summary: true },
+        });
+        const all = firstResponse.data?.data || [];
+        const totalPages = firstResponse.data?.pagination?.totalPages || 1;
+        const remainingPages = await Promise.all(
+          Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+            API.get("/api/projects", {
+              params: { limit: 100, page: index + 2, summary: true },
+            }),
+          ),
         );
-        setProjects(mine.length ? mine : all);
+        all.push(...remainingPages.flatMap((response) => response.data?.data || []));
+        setProjects(all);
       } catch {
         showToast("error", "Failed to load projects.");
       }
@@ -194,6 +202,7 @@ export default function MarketingReportsPage() {
         await API.post("/api/marketing-reports", payload);
         showToast("success", "Report submitted successfully!");
       }
+      await refreshManagerLogoutStatus(true);
       setShowForm(false);
       loadReports(form.projectId);
     } catch (err) {
@@ -283,8 +292,7 @@ export default function MarketingReportsPage() {
             <select
               value={selectedProject?.id || ""}
               onChange={(e) => {
-                const p = projects.find((x) => x.id === e.target.value);
-                setSelectedProject(p || null);
+                setSelectedProjectId(e.target.value);
                 setReports([]);
               }}
               className="w-full appearance-none bg-slate-800/60 border border-slate-700/50 text-white rounded-xl px-4 py-3 text-sm font-medium pr-10 focus:outline-none focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 transition-all"

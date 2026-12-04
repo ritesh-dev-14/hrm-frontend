@@ -427,6 +427,90 @@ function SeoReportUploadCard({ item }) {
   );
 }
 
+function MetaAdsReportUploadCard({ item }) {
+  const projectName = item.project?.projectName || "Meta Ads project";
+  const screenshotUrl = getSafeExternalUrl(item.unableToSubmitScreenshotUrl);
+  const videoLinks = normalizeUrlList(item.videoLinks);
+  if (item.videoLink && !videoLinks.includes(item.videoLink)) videoLinks.unshift(item.videoLink);
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-sm">
+      <div className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">{projectName}</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {item.project?.clientName ? `${item.project.clientName} · ` : ""}
+              {formatDate(item.date)}
+              {item.manager?.name ? ` · Submitted by ${item.manager.name}` : ""}
+            </p>
+          </div>
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+            item.unableToSubmitReason
+              ? "bg-amber-100 text-amber-700"
+              : item.approvalStatus === "REJECTED"
+                ? "bg-rose-100 text-rose-700"
+                : "bg-emerald-100 text-emerald-700"
+          }`}>
+            {item.unableToSubmitReason
+              ? "Unable to submit"
+              : item.approvalStatus === "REJECTED"
+                ? "Needs revision"
+                : "Report submitted"}
+          </span>
+        </div>
+        {item.unableToSubmitReason ? (
+          <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">{item.unableToSubmitReason}</p>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
+            <span>Ad running: <strong>{item.isAdRunning === null ? "—" : item.isAdRunning ? "Yes" : "No"}</strong></span>
+            {item.typeOfAds && <span>Type: <strong>{item.typeOfAds}</strong></span>}
+            {item.todayReachObtained != null && <span>Reach: <strong>{item.todayReachObtained}</strong></span>}
+            {item.todayAmountSpend != null && <span>Spend: <strong>₹{item.todayAmountSpend}</strong></span>}
+            {item.leadObtained != null && <span>Leads: <strong>{item.leadObtained}</strong></span>}
+            {item.decidedDailyBudget != null && <span>Daily budget: <strong>₹{item.decidedDailyBudget}</strong></span>}
+            {item.leadSentToClient != null && <span>Lead sent: <strong>{item.leadSentToClient ? "Yes" : "No"}</strong></span>}
+          </div>
+        )}
+        {item.reasonNotRunning && (
+          <p className="mt-2 text-sm text-slate-500">Not running: {item.reasonNotRunning}</p>
+        )}
+        {item.reviewNote && (
+          <p className="mt-2 text-sm text-rose-600">Review note: {item.reviewNote}</p>
+        )}
+        {(videoLinks.length > 0 || screenshotUrl) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {videoLinks.map((link, index) => {
+              const safeUrl = getSafeExternalUrl(link);
+              return safeUrl ? (
+                <a
+                  key={`${link}-${index}`}
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100"
+                >
+                  <ExternalLink size={14} /> Open video {index + 1}
+                </a>
+              ) : null;
+            })}
+            {screenshotUrl && (
+              <a
+                href={screenshotUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"
+              >
+                <Eye size={14} /> View evidence
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function WeeklyVoiceUploadCard({ item }) {
   const clients = parseWeeklyClients(item.clients);
   const audioUrls = normalizeUrlList(item.audioUrls);
@@ -503,9 +587,11 @@ const HrUploads = ({ embedded = false }) => {
   const [activeUploadType, setActiveUploadType] = useState("content");
   const [uploads, setUploads] = useState([]);
   const [seoUploads, setSeoUploads] = useState([]);
+  const [metaAdsUploads, setMetaAdsUploads] = useState([]);
   const [weeklyVoiceUploads, setWeeklyVoiceUploads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [seoLoading, setSeoLoading] = useState(false);
+  const [metaAdsLoading, setMetaAdsLoading] = useState(false);
   const [weeklyVoiceLoading, setWeeklyVoiceLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -578,6 +664,26 @@ const HrUploads = ({ embedded = false }) => {
   }, [activeUploadType]);
 
   useEffect(() => {
+    if (activeUploadType !== "meta-ads") return undefined;
+    let active = true;
+    const loadMetaAdsUploads = async () => {
+      setMetaAdsLoading(true);
+      try {
+        const response = await API.get("/api/marketing-reports/uploads");
+        if (active) setMetaAdsUploads(response.data?.data || []);
+      } catch (error) {
+        if (active) toast.error(error.response?.data?.message || "Failed to load Meta Ads reports");
+      } finally {
+        if (active) setMetaAdsLoading(false);
+      }
+    };
+    loadMetaAdsUploads();
+    return () => {
+      active = false;
+    };
+  }, [activeUploadType]);
+
+  useEffect(() => {
     if (activeUploadType !== "weekly-voice") return undefined;
     let active = true;
     const loadWeeklyVoiceUploads = async () => {
@@ -609,6 +715,16 @@ const HrUploads = ({ embedded = false }) => {
           });
         }
       });
+    } else if (activeUploadType === "meta-ads") {
+      metaAdsUploads.forEach((report) => {
+        if (report.projectId && !projectsById.has(report.projectId)) {
+          projectsById.set(report.projectId, {
+            id: report.projectId,
+            projectName: report.project?.projectName || "Meta Ads project",
+            clientName: report.project?.clientName || "-",
+          });
+        }
+      });
     } else if (activeUploadType === "weekly-voice") {
       weeklyVoiceUploads.forEach((report) => {
         parseWeeklyClients(report.clients).forEach((client) => {
@@ -633,7 +749,7 @@ const HrUploads = ({ embedded = false }) => {
       });
     }
     return [...projectsById.values()].sort((a, b) => a.projectName.localeCompare(b.projectName));
-  }, [activeUploadType, seoUploads, uploads, weeklyVoiceUploads]);
+  }, [activeUploadType, metaAdsUploads, seoUploads, uploads, weeklyVoiceUploads]);
 
   const projectUploads = useMemo(
     () => selectedProjectId
@@ -656,6 +772,13 @@ const HrUploads = ({ embedded = false }) => {
       )
       : weeklyVoiceUploads,
     [weeklyVoiceUploads, selectedProjectId],
+  );
+
+  const projectMetaAdsUploads = useMemo(
+    () => selectedProjectId
+      ? metaAdsUploads.filter((report) => report.projectId === selectedProjectId)
+      : metaAdsUploads,
+    [metaAdsUploads, selectedProjectId],
   );
 
   useEffect(() => {
@@ -843,6 +966,28 @@ const HrUploads = ({ embedded = false }) => {
     );
   }, [projectWeeklyVoiceUploads, selectedDate, search, filterMode]);
 
+  const filteredMetaAdsUploads = useMemo(() => {
+    let list = [...projectMetaAdsUploads];
+    if (filterMode === "date" && selectedDate) {
+      list = list.filter((report) => dateKey(report.date) === selectedDate);
+    }
+    if (search.trim()) {
+      const term = search.toLowerCase();
+      list = list.filter((report) =>
+        [
+          report.project?.projectName,
+          report.project?.clientName,
+          report.manager?.name,
+          report.clientName,
+          report.typeOfAds,
+          report.unableToSubmitReason,
+          ...(report.videoLinks || []),
+        ].some((value) => String(value || "").toLowerCase().includes(term)),
+      );
+    }
+    return list.sort((a, b) => new Date(b.date) - new Date(a.date));
+  }, [projectMetaAdsUploads, selectedDate, search, filterMode]);
+
   const stats = useMemo(() => {
     const currentMonthPrefix = today.slice(0, 7);
     const thisMonthUploads = projectUploads.filter(
@@ -877,15 +1022,34 @@ const HrUploads = ({ embedded = false }) => {
       screenshots: thisMonthReports.filter((report) => normalizeUrlList(report.screenshots).length).length,
     };
   }, [projectWeeklyVoiceUploads, today]);
+  const metaAdsStats = useMemo(() => {
+    const currentMonthPrefix = today.slice(0, 7);
+    const thisMonthReports = projectMetaAdsUploads.filter(
+      (report) => dateKey(report.date).slice(0, 7) === currentMonthPrefix,
+    );
+    return {
+      total: thisMonthReports.length,
+      withVideos: thisMonthReports.filter((report) =>
+        report.videoLink || normalizeUrlList(report.videoLinks).length,
+      ).length,
+      unable: thisMonthReports.filter((report) => report.unableToSubmitReason).length,
+    };
+  }, [projectMetaAdsUploads, today]);
   const displayedStats = activeUploadType === "seo"
     ? seoStats
-    : activeUploadType === "weekly-voice" ? weeklyVoiceStats : stats;
+    : activeUploadType === "meta-ads"
+      ? metaAdsStats
+      : activeUploadType === "weekly-voice" ? weeklyVoiceStats : stats;
   const displayedUploads = activeUploadType === "seo"
     ? filteredSeoUploads
-    : activeUploadType === "weekly-voice" ? filteredWeeklyVoiceUploads : filteredUploads;
+    : activeUploadType === "meta-ads"
+      ? filteredMetaAdsUploads
+      : activeUploadType === "weekly-voice" ? filteredWeeklyVoiceUploads : filteredUploads;
   const displayedLoading = activeUploadType === "seo"
     ? seoLoading
-    : activeUploadType === "weekly-voice" ? weeklyVoiceLoading : loading;
+    : activeUploadType === "meta-ads"
+      ? metaAdsLoading
+      : activeUploadType === "weekly-voice" ? weeklyVoiceLoading : loading;
 
   // ─────────────────────────────────────────────────────
   return (
@@ -898,14 +1062,18 @@ const HrUploads = ({ embedded = false }) => {
               <FolderOpen className="text-indigo-600" size={28} />
               {activeUploadType === "seo"
                 ? "SEO Report Uploads"
-                : activeUploadType === "weekly-voice" ? "Weekly Voice Report Uploads" : "Content Calendar Uploads"}
+                : activeUploadType === "meta-ads"
+                  ? "Meta Ads Report Uploads"
+                  : activeUploadType === "weekly-voice" ? "Weekly Voice Report Uploads" : "Content Calendar Uploads"}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {activeUploadType === "seo"
                 ? "View submitted SEO reports, spreadsheets, and screenshots."
-                : activeUploadType === "weekly-voice"
-                  ? "View submitted weekly voice recordings, screenshots, and submission status."
-                : "View and manage uploads sourced directly from the Content Calendar (Monthly Sheets)."}
+                : activeUploadType === "meta-ads"
+                  ? "View Meta Ads reports submitted for scheduled projects."
+                  : activeUploadType === "weekly-voice"
+                    ? "View submitted weekly voice recordings, screenshots, and submission status."
+                    : "View and manage uploads sourced directly from the Content Calendar (Monthly Sheets)."}
             </p>
           </div>
         </div>
@@ -942,6 +1110,22 @@ const HrUploads = ({ embedded = false }) => {
             SEO Report Uploads
           </button>
         )}
+        {canViewSeoUploads && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveUploadType("meta-ads");
+              setSelectedProjectId("");
+            }}
+            className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+              activeUploadType === "meta-ads"
+                ? "bg-orange-600 text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Meta Ads Report Uploads
+          </button>
+        )}
         {canViewWeeklyVoiceUploads && (
           <button
             type="button"
@@ -976,7 +1160,7 @@ const HrUploads = ({ embedded = false }) => {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
-              {activeUploadType === "seo" || activeUploadType === "weekly-voice" ? "Reports this month" : "This Month"}
+              {activeUploadType === "seo" || activeUploadType === "meta-ads" || activeUploadType === "weekly-voice" ? "Reports this month" : "This Month"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">{displayedStats.total}</p>
           </div>
@@ -989,12 +1173,18 @@ const HrUploads = ({ embedded = false }) => {
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
               {activeUploadType === "seo"
                 ? "With report sheet"
+                : activeUploadType === "meta-ads"
+                  ? "With video links"
                 : activeUploadType === "weekly-voice"
                   ? "With recording"
                 : isManager && selectedProjectId ? "Uploaded / approved" : "Done"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">
-              {activeUploadType === "seo" ? seoStats.sheets : activeUploadType === "weekly-voice" ? weeklyVoiceStats.audio : stats.done}
+              {activeUploadType === "seo"
+                ? seoStats.sheets
+                : activeUploadType === "meta-ads"
+                  ? metaAdsStats.withVideos
+                  : activeUploadType === "weekly-voice" ? weeklyVoiceStats.audio : stats.done}
             </p>
           </div>
         </div>
@@ -1006,12 +1196,18 @@ const HrUploads = ({ embedded = false }) => {
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">
               {activeUploadType === "seo"
                 ? "With screenshot"
+                : activeUploadType === "meta-ads"
+                  ? "Unable to submit"
                 : activeUploadType === "weekly-voice"
                   ? "With screenshots"
                 : isManager && selectedProjectId ? "Not OK / pending" : "Pending"}
             </p>
             <p className="text-3xl font-black text-slate-800 leading-none">
-              {activeUploadType === "seo" ? seoStats.screenshots : activeUploadType === "weekly-voice" ? weeklyVoiceStats.screenshots : stats.pending}
+              {activeUploadType === "seo"
+                ? seoStats.screenshots
+                : activeUploadType === "meta-ads"
+                  ? metaAdsStats.unable
+                  : activeUploadType === "weekly-voice" ? weeklyVoiceStats.screenshots : stats.pending}
             </p>
           </div>
         </div>
@@ -1048,9 +1244,11 @@ const HrUploads = ({ embedded = false }) => {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={activeUploadType === "seo"
               ? "Search project, client, keywords, or manager…"
-              : activeUploadType === "weekly-voice"
-                ? "Search project, department, or manager…"
-                : "Search project, client, or links…"}
+              : activeUploadType === "meta-ads"
+                ? "Search project, client, report, or manager…"
+                : activeUploadType === "weekly-voice"
+                  ? "Search project, department, or manager…"
+                  : "Search project, client, or links…"}
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 transition shadow-sm"
           />
         </div>
@@ -1102,7 +1300,9 @@ const HrUploads = ({ embedded = false }) => {
           <p className="text-slate-500 font-medium">
             {activeUploadType === "seo"
               ? "No SEO reports found."
-              : activeUploadType === "weekly-voice" ? "No weekly voice reports found." : "No uploads found."}
+              : activeUploadType === "meta-ads"
+                ? "No Meta Ads reports found."
+                : activeUploadType === "weekly-voice" ? "No weekly voice reports found." : "No uploads found."}
           </p>
           <p className="text-slate-400 text-sm mt-1">
             {filterMode === "date"
@@ -1118,9 +1318,11 @@ const HrUploads = ({ embedded = false }) => {
           </p>
           {activeUploadType === "seo"
             ? filteredSeoUploads.map((item) => <SeoReportUploadCard key={item.id} item={item} />)
-            : activeUploadType === "weekly-voice"
-              ? filteredWeeklyVoiceUploads.map((item) => <WeeklyVoiceUploadCard key={item.id} item={item} />)
-            : filteredUploads.map((item) => (
+            : activeUploadType === "meta-ads"
+              ? filteredMetaAdsUploads.map((item) => <MetaAdsReportUploadCard key={item.id} item={item} />)
+              : activeUploadType === "weekly-voice"
+               ? filteredWeeklyVoiceUploads.map((item) => <WeeklyVoiceUploadCard key={item.id} item={item} />)
+               : filteredUploads.map((item) => (
               <UploadCard
                 key={item.id}
                 item={item}

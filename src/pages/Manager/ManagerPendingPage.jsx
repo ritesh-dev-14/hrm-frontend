@@ -823,14 +823,16 @@ export default function ManagerPendingPage() {
                               <button
                                 type="button"
                                 onClick={() => navigate(
-                                  isSeoReport
-                                    ? `/project/${item.projectId}?seoReportDate=${item.date || today}`
-                                    : `/project/${item.projectId}`,
+                                  isMetaAds
+                                    ? `/project/${item.projectId}?metaAdsReportDate=${encodeURIComponent(item.date || today)}`
+                                    : isSeoReport
+                                      ? `/project/${item.projectId}?seoReportDate=${item.date || today}`
+                                      : `/project/${item.projectId}`,
                                 )}
                                 className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-600"
                               >
-                                {isSeoReport ? <CheckCircle2 size={14} /> : <Eye size={14} />}
-                                {isSeoReport ? "Submit SEO Report" : "View Project"}
+                                {isSeoReport || isMetaAds ? <CheckCircle2 size={14} /> : <Eye size={14} />}
+                                {isSeoReport ? "Submit SEO Report" : isMetaAds ? "Submit Meta Ads Report" : "View Project"}
                               </button>
                               {isMetaAds && (
                                 <button
@@ -838,7 +840,7 @@ export default function ManagerPendingPage() {
                                   onClick={() => {
                                     setReasonTarget(item);
                                     setUnableReason("");
-                                    setUnableReasonDate(getLocalDateString());
+                                    setUnableReasonDate(item.date || getLocalDateString());
                                   }}
                                   className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-bold text-orange-700 hover:bg-orange-50"
                                 >

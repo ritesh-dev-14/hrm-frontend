@@ -19,7 +19,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { getLocalDateString } from "../../../utils/managerLogoutStatus";
+import {
+  getLocalDateString,
+  refreshManagerLogoutStatus,
+} from "../../../utils/managerLogoutStatus";
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
 const fmt = (n) =>
@@ -55,6 +58,7 @@ export default function PerformanceMarketingManagerView({
   projectId,
   campaignId = null,
   initialProject = null,
+  initialReportDate = "",
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -136,7 +140,7 @@ export default function PerformanceMarketingManagerView({
       ...INITIAL_FORM,
       clientName: project?.clientName || project?.projectName || "",
       clientContactNumber: project?.phone || "",
-      date: new Date().toISOString().split("T")[0],
+      date: initialReportDate || getLocalDateString(),
     });
     setShowForm(true);
   };
@@ -262,6 +266,7 @@ export default function PerformanceMarketingManagerView({
         await API.post(`/api/campaigns/${campaignId}/reports`, payload);
         showToast("success", "Report submitted successfully!");
       }
+      await refreshManagerLogoutStatus(true);
       setShowForm(false);
       await loadData();
     } catch (err) {
@@ -291,6 +296,7 @@ export default function PerformanceMarketingManagerView({
       await API.post(`/api/campaigns/${campaignId}/reports`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
+      await refreshManagerLogoutStatus(true);
       setShowUnableReasonForm(false);
       setUnableReason("");
       setUnableReasonScreenshot(null);
@@ -382,6 +388,7 @@ export default function PerformanceMarketingManagerView({
               required
               value={unableReasonDate}
               onChange={(event) => setUnableReasonDate(event.target.value)}
+              disabled={Boolean(initialReportDate)}
               className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
             />
             <label htmlFor="campaign-unable-report-reason" className="mt-4 block text-sm font-semibold text-slate-700">
@@ -455,7 +462,7 @@ export default function PerformanceMarketingManagerView({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition shadow-sm"
             >
               <Plus size={16} />
-              Add Marketing Report
+              Add Meta Ads Report
             </button>
           )}
         </div>
@@ -476,6 +483,11 @@ export default function PerformanceMarketingManagerView({
                 <h2 className="mt-1 text-lg font-black text-slate-900">
                   {activeCampaign?.name || "Campaign"}
                 </h2>
+                {initialReportDate && (
+                  <p className="mt-1 text-sm font-semibold text-indigo-700">
+                    Scheduled report date: {initialReportDate}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {user?.role === "MANAGER" && (
@@ -483,7 +495,7 @@ export default function PerformanceMarketingManagerView({
                     type="button"
                     onClick={() => {
                       setUnableReason("");
-                      setUnableReasonDate(getLocalDateString());
+                      setUnableReasonDate(initialReportDate || getLocalDateString());
                       setUnableReasonScreenshot(null);
                       setShowUnableReasonForm(true);
                     }}
@@ -494,7 +506,12 @@ export default function PerformanceMarketingManagerView({
                 )}
                 <button
                   type="button"
-                  onClick={() => navigate(`/project/${projectId}`)}
+                  onClick={() => {
+                    const scheduledDateQuery = initialReportDate
+                      ? `?metaAdsReportDate=${encodeURIComponent(initialReportDate)}`
+                      : "";
+                    navigate(`/project/${projectId}${scheduledDateQuery}`);
+                  }}
                   className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100"
                 >
                   Back to campaigns
@@ -587,9 +604,12 @@ export default function PerformanceMarketingManagerView({
                     <button
                       key={campaign.id}
                       type="button"
-                      onClick={() =>
-                        navigate(`/project/${projectId}/campaign/${campaign.id}`)
-                      }
+                      onClick={() => {
+                        const scheduledDateQuery = initialReportDate
+                          ? `?metaAdsReportDate=${encodeURIComponent(initialReportDate)}`
+                          : "";
+                        navigate(`/project/${projectId}/campaign/${campaign.id}${scheduledDateQuery}`);
+                      }}
                       className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-indigo-300 hover:shadow-md"
                     >
                       <span>
@@ -695,8 +715,8 @@ export default function PerformanceMarketingManagerView({
               <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mb-4">
                 <TrendingUp size={28} className="text-slate-400" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-1">No marketing reports yet</h3>
-              <p className="text-slate-500 text-sm">Add your first performance report for this project.</p>
+              <h3 className="text-lg font-bold text-slate-900 mb-1">No Meta Ads reports yet</h3>
+              <p className="text-slate-500 text-sm">Add your first performance report for this campaign.</p>
             </div>
           ) : (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
@@ -752,7 +772,7 @@ export default function PerformanceMarketingManagerView({
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between p-6 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-900">
-                {editTarget ? "Edit Marketing Report" : "New Marketing Report"}
+                {editTarget ? "Edit Meta Ads Report" : "New Meta Ads Report"}
               </h2>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
                 <X size={18} />
@@ -858,7 +878,7 @@ export default function PerformanceMarketingManagerView({
 
               <div className="grid grid-cols-2 gap-4">
                 <div><label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Campaign Start Date</label><input type="date" value={form.campaignStartDate} onChange={(e) => setForm((f) => ({ ...f, campaignStartDate: e.target.value }))} className={inputCls} /></div>
-                <div><label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Report Date</label><input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} className={inputCls} /></div>
+                <div><label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Report Date</label><input type="date" value={form.date} disabled={!editTarget && Boolean(initialReportDate)} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} className={inputCls} /></div>
               </div>
 
               <div className="flex gap-3 pt-4 border-t border-slate-100">
