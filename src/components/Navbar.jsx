@@ -39,7 +39,6 @@ import TodayUploadPopup from "./TodayUploadPopup";
 import EAOverdueTasksPopup from "./EAOverdueTasksPopup";
 import { refreshEmployeeLogoutStatus } from "../utils/employeeLogoutStatus";
 import { getLocalDateString, getManagerPendingCategories, refreshManagerLogoutStatus } from "../utils/managerLogoutStatus";
-import PendingWorkGuardModal from "./PendingWorkGuardModal";
 
 const NAV_CONFIG = [
   { id: "dashboard", label: "Dashboard", icon: LayoutGrid, path: "/dashboard", roles: ["ADMIN", "HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
@@ -81,7 +80,7 @@ const NAV_CONFIG = [
   { id: "tasks-cor", label: "My Tasks", icon: BriefcaseBusiness, path: "/tasks", roles: ["COORDINATOR", "EA"] },
   { id: "priority-actions", label: "Priority Actions", icon: Zap, path: "/priority-actions", roles: ["COORDINATOR", "EA", "HR"], notificationCount: 4 },
   { id: "coordinator-task-progress", label: "Task Progress", icon: BarChart2, path: "/coordinator/task-progress", roles: ["COORDINATOR", "EA"] },
-  { id: "sidebar-appeals", label: "Sidebar Appeals", icon: ShieldCheck, path: "/sidebar-appeals", roles: ["EA", "HR", "COORDINATOR"] },
+  { id: "sidebar-appeals", label: "Attendance Appeals", icon: ShieldCheck, path: "/sidebar-appeals", roles: ["ADMIN", "EA", "HR", "COORDINATOR"] },
   { id: "attendance", label: "Attendance", icon: CalendarDays, path: "/attendance", roles: ["EMPLOYEE", "MANAGER", "HR", "COORDINATOR", "EA", "QA"] },
   { id: "employee-attendance", label: "Employee Attendance", icon: CalendarDays, path: "/hr/employees-attendance", roles: ["HR"] },
   { id: "employee-leaves", label: "Employee Leaves", icon: FileText, path: "/hr/employees-leaves", roles: ["HR"] },
@@ -150,7 +149,6 @@ export default function ProfessionalSidebar({ children }) {
     ),
   );
 
-  const [pendingWorkStatus, setPendingWorkStatus] = useState(null);
   const [employeeLogoutStatus, setEmployeeLogoutStatus] = useState({ canLogout: false, loading: true, pendingTasks: [] });
   const [marketingReportsCount, setMarketingReportsCount] = useState(0);
   const [managerPendingCount, setManagerPendingCount] = useState(0);
@@ -189,12 +187,17 @@ export default function ProfessionalSidebar({ children }) {
 
   useEffect(() => {
     if (isAttendanceRestricted) {
-      setCollapsed(true);
-      if (location.pathname !== "/dashboard" && location.pathname !== "/attendance") {
+      const canReviewAttendanceAppeals = hasUserRole("HR") && location.pathname === "/sidebar-appeals";
+      setCollapsed(!canReviewAttendanceAppeals);
+      if (
+        location.pathname !== "/dashboard" &&
+        location.pathname !== "/attendance" &&
+        !canReviewAttendanceAppeals
+      ) {
         navigate("/dashboard");
       }
     }
-  }, [isAttendanceRestricted, location.pathname, navigate]);
+  }, [isAttendanceRestricted, location.pathname, navigate, hasUserRole]);
 
   useEffect(() => {
     if (!hasUserRole("EMPLOYEE", "HR")) return undefined;
@@ -276,52 +279,8 @@ export default function ProfessionalSidebar({ children }) {
   }, [role, userRoles, hasUserRole]);
 
   const handleLogoutClick = async () => {
-    // MANAGER logout guard
-    if (hasUserRole("MANAGER")) {
-      const status = await refreshManagerLogoutStatus();
-      if (status?.error) {
-        setPendingWorkStatus(status);
-        return;
-      }
-      if (status?.canLogout === false) {
-        setPendingWorkStatus(status);
-        return;
-      }
-      await logout();
-      navigate('/login');
-      return;
-    }
-
-    // EMPLOYEE / HR logout guard
-    if (!hasUserRole("EMPLOYEE", "HR")) {
-      await logout();
-      navigate('/login');
-      return;
-    }
-
-    setEmployeeLogoutStatus((current) => ({ ...current, loading: true }));
-    const result = await logout({ enforceEmployeeCheck: true });
-    setEmployeeLogoutStatus({ ...(result.status || {}), loading: false, error: result.error });
-
-    if (result?.allowed) {
-      navigate("/login");
-      return;
-    }
-
-    if (result?.error) {
-      setPendingWorkStatus({
-        ...(result.status || {}),
-        role: role || "EMPLOYEE",
-        errorMessage: "Logout is disabled until today’s task status is checked successfully.",
-      });
-      return;
-    }
-
-    setPendingWorkStatus({
-      ...(result?.status || {}),
-      role: role || "EMPLOYEE",
-      message: "You cannot logout yet. Please complete all assigned work before logging out.",
-    });
+    await logout();
+    navigate("/login");
   };
 
   const dismissEaOverduePopup = async () => {
@@ -792,7 +751,14 @@ export default function ProfessionalSidebar({ children }) {
         {/* NAV LINKS - Hidden native scrollbar but scrollable */}
         <div className="flex-1 overflow-y-auto px-3 space-y-1 relative z-10 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {allowedNav.map((item) => {
-            if (isAttendanceRestricted && item.id !== "dashboard" && item.id !== "attendance") return null;
+            const canReviewAttendanceAppeals =
+              item.id === "sidebar-appeals" && hasUserRole("HR");
+            if (
+              isAttendanceRestricted &&
+              item.id !== "dashboard" &&
+              item.id !== "attendance" &&
+              !canReviewAttendanceAppeals
+            ) return null;
 
             const hasChildren = item.id === "project" && item.children?.length > 0;
             const activeChild = hasChildren && item.children.some((child) => activeId === child.id);
@@ -926,7 +892,6 @@ export default function ProfessionalSidebar({ children }) {
         <div className="p-4 border-t border-slate-800/40 relative z-10 bg-[#090C15]">
           <button
             onClick={handleLogoutClick}
-            disabled={hasUserRole("EMPLOYEE", "HR") && employeeLogoutStatus.loading}
             className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors group outline-none"
           >
             <LogOut size={18} strokeWidth={2} className="group-hover:scale-110 transition-transform" />
@@ -936,10 +901,6 @@ export default function ProfessionalSidebar({ children }) {
           </button>
         </div>
 
-        <PendingWorkGuardModal
-          status={pendingWorkStatus}
-          onClose={() => setPendingWorkStatus(null)}
-        />
       </div>
     );
   };

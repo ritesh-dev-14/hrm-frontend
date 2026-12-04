@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { refreshEmployeeLogoutStatus } from "../utils/employeeLogoutStatus";
 import { getUserRoles } from "../utils/userRoles";
 
 const defaultAuthContext = {
@@ -8,7 +7,7 @@ const defaultAuthContext = {
   roles: [],
   token: null,
   login: () => {},
-  logout: async () => ({ allowed: false, error: true }),
+  logout: async () => ({ allowed: true }),
   clearSession: () => {},
   isLoading: true,
 };
@@ -61,28 +60,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem("token", token);
   };
 
-  const logout = async ({ enforceEmployeeCheck = false } = {}) => {
-    const storedUser = JSON.parse(localStorage.getItem("user") || "null");
-    const currentRole = role || storedUser?.role;
-
-    if (!enforceEmployeeCheck || !["EMPLOYEE", "HR"].includes(String(currentRole || "").trim().toUpperCase())) {
-      clearSession();
-      return { allowed: true };
-    }
-
-    try {
-      const status = await refreshEmployeeLogoutStatus();
-
-      if (!status.error && status.canLogout === true) {
-        clearSession();
-        return { allowed: true, status };
-      }
-
-      return { allowed: false, status };
-    } catch (error) {
-      console.error("Employee logout check failed:", error);
-      return { allowed: false, error: true };
-    }
+  const logout = async () => {
+    clearSession();
+    return { allowed: true };
   };
 
   return (

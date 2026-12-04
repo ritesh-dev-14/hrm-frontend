@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowRight, BarChart2, ClipboardList, X, FolderOpen } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -48,12 +49,62 @@ const normalizeStatus = (status) => {
   };
 };
 
-export default function PendingWorkGuardModal({ status, onClose, action = "logout" }) {
+function EndWorkAppealForm({ onSubmit, submitting }) {
+  const [reason, setReason] = useState("");
+
+  return (
+    <form
+      className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(reason.trim());
+      }}
+    >
+      <label htmlFor="end-work-appeal-reason" className="block text-sm font-bold text-slate-800">
+        Why do you need to end work with pending items?
+      </label>
+      <textarea
+        id="end-work-appeal-reason"
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        maxLength={2000}
+        required
+        rows={3}
+        className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
+        placeholder="Explain why the pending work cannot be completed today..."
+      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-slate-500">The request will be sent to HR and the Coordinator.</p>
+        <button
+          type="submit"
+          disabled={submitting || !reason.trim()}
+          className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submitting ? "Submitting..." : "Submit Appeal"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function PendingWorkGuardModal({
+  status,
+  onClose,
+  action = "logout",
+  onSubmitAppeal,
+  appealSubmitting = false,
+}) {
   const navigate = useNavigate();
   if (!status) return null;
 
   const { isManager, taskItems, reportItems, voiceReportItems, uploadItems } = normalizeStatus(status);
   const hasItems = taskItems.length > 0 || reportItems.length > 0 || voiceReportItems.length > 0 || uploadItems.length > 0;
+  const appealStatus = upper(status.workdayAppealStatus || "NONE");
+  const canSubmitAppeal =
+    action === "end-work" &&
+    hasItems &&
+    !["PENDING", "APPROVED"].includes(appealStatus) &&
+    Boolean(onSubmitAppeal);
   const message = status.message || status.errorMessage ||
     "All assigned work must be completed before you can end work or logout.";
   const openItem = (item, isReport) => {
@@ -113,6 +164,22 @@ export default function PendingWorkGuardModal({ status, onClose, action = "logou
               <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
                 Pending work details are not available yet. Refresh the status and try again.
               </p>
+            )}
+            {action === "end-work" && appealStatus === "PENDING" && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
+                Your appeal has been sent to HR and the Coordinator. You can end your workday after it is approved.
+              </p>
+            )}
+            {action === "end-work" && appealStatus === "REJECTED" && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">
+                Your previous appeal was rejected. You can submit a new appeal or complete your pending work.
+              </p>
+            )}
+            {canSubmitAppeal && (
+              <EndWorkAppealForm
+                onSubmit={onSubmitAppeal}
+                submitting={appealSubmitting}
+              />
             )}
             {taskItems.length > 0 && (
               <section>

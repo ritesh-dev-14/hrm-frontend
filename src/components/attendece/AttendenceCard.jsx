@@ -10,6 +10,7 @@ import {
   stopAttendance,
   getTodayAttendance,
   appealSidebarAccess,
+  submitEndWorkAppeal as submitEndWorkAppealRequest,
 } from "../../services/attendanceApi";
 import { refreshEmployeeLogoutStatus } from "../../utils/employeeLogoutStatus";
 import { refreshManagerLogoutStatus } from "../../utils/managerLogoutStatus";
@@ -258,24 +259,31 @@ export default function AttendanceCard({ compact = false }) {
 
       const role = String(user?.role || "").toUpperCase();
       const refreshStatus = role === "MANAGER"
-        ? refreshManagerLogoutStatus
-        : ["EMPLOYEE", "HR"].includes(role)
-          ? refreshEmployeeLogoutStatus
-          : null;
+        ? () => refreshManagerLogoutStatus(true)
+        : () => refreshEmployeeLogoutStatus(true);
+      const [workStatus, attendanceResponse] = await Promise.all([
+        refreshStatus(),
+        getTodayAttendance(),
+      ]);
+      const attendance = attendanceResponse?.data?.data;
+      const appealStatus = attendance?.endWorkAppeal?.status || "NONE";
 
-      if (refreshStatus) {
-        const status = await refreshStatus();
-        if (status.error || status.canLogout === false) {
-          setPendingWorkStatus({ ...status, message: status.errorMessage || status.message });
-          return;
-        }
+      if (workStatus.error || (workStatus.canLogout === false && appealStatus !== "APPROVED")) {
+        setPendingWorkStatus({
+          ...workStatus,
+          role,
+          canAppeal: !workStatus.error && workStatus.canLogout === false && appealStatus !== "PENDING",
+          workdayAppealStatus: appealStatus,
+          message: workStatus.errorMessage || workStatus.message,
+        });
+        return;
       }
 
       const stopResponse = await stopAttendance();
 
       // Re-read the server record so the UI reflects the persisted end time.
-      const attendanceResponse = await getTodayAttendance();
-      const attendance = attendanceResponse.data?.data;
+      const finalAttendanceResponse = await getTodayAttendance();
+      const finalAttendance = finalAttendanceResponse.data?.data;
 
       const existing = getAttendanceData() || {};
 
@@ -283,8 +291,8 @@ export default function AttendanceCard({ compact = false }) {
         ...existing,
         status: "completed",
         clockedOut: true,
-        endTime: attendance?.endTime
-          ? new Date(attendance.endTime).getTime()
+        endTime: finalAttendance?.endTime
+          ? new Date(finalAttendance.endTime).getTime()
           : stopResponse.data?.endTime
             ? new Date(stopResponse.data.endTime).getTime()
             : existing.endTime,
@@ -299,16 +307,22 @@ export default function AttendanceCard({ compact = false }) {
       if (error?.response?.status === 400 && responseData?.code === "ATT_008") {
         const role = String(user?.role || "").toUpperCase();
         const refreshStatus = role === "MANAGER"
-          ? refreshManagerLogoutStatus
-          : refreshEmployeeLogoutStatus;
-        const latestStatus = await refreshStatus().catch(() => ({}));
+          ? () => refreshManagerLogoutStatus(true)
+          : () => refreshEmployeeLogoutStatus(true);
+        const [latestStatus, attendanceResponse] = await Promise.all([
+          refreshStatus(),
+          getTodayAttendance(),
+        ]);
+        const appealStatus = attendanceResponse?.data?.data?.endWorkAppeal?.status ||
+          responseData.details?.workdayAppealStatus ||
+          "NONE";
         setPendingWorkStatus({
           ...latestStatus,
+          ...responseData.details,
           role,
+          canAppeal: appealStatus !== "PENDING" && appealStatus !== "APPROVED",
+          workdayAppealStatus: appealStatus,
           message: responseData.message,
-          pendingTasks: responseData.details?.pendingTasks || latestStatus.pendingTasks,
-          pendingEaTasks: responseData.details?.pendingEaTasks || latestStatus.pendingEaTasks,
-          pendingMarketingReports: responseData.details?.pendingMarketingReports || latestStatus.pendingMarketingReports,
         });
       } else if (error?.response?.status === 401) {
         alert("Your session has expired. Please sign in again.");
@@ -317,6 +331,23 @@ export default function AttendanceCard({ compact = false }) {
       } else {
         alert(responseData?.message || "Failed to stop attendance");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmitEndWorkAppeal = async (reason) => {
+    try {
+      setLoading(true);
+      await submitEndWorkAppealRequest(reason);
+      setPendingWorkStatus((current) => ({
+        ...current,
+        canAppeal: false,
+        workdayAppealStatus: "PENDING",
+      }));
+      window.alert("Your appeal has been sent to HR and the Coordinator for approval.");
+    } catch (error) {
+      window.alert(error?.response?.data?.message || "Failed to submit your appeal.");
     } finally {
       setLoading(false);
     }
@@ -512,11 +543,11 @@ export default function AttendanceCard({ compact = false }) {
 
         {/* PENDING WORK ALERT MODAL */}
         <PendingWorkGuardModal
-          isOpen={!!pendingWorkStatus}
+          status={pendingWorkStatus}
+          action="end-work"
+          onSubmitAppeal={handleSubmitEndWorkAppeal}
+          appealSubmitting={loading}
           onClose={() => setPendingWorkStatus(null)}
-          title="Action Required Before Clock Out"
-          message={pendingWorkStatus?.message || "Please complete pending tasks before leaving."}
-          pendingItems={pendingWorkStatus?.pendingActions || []}
         />
       </>
     );
@@ -758,6 +789,8 @@ export default function AttendanceCard({ compact = false }) {
       <PendingWorkGuardModal
         status={pendingWorkStatus}
         action="end-work"
+        onSubmitAppeal={handleSubmitEndWorkAppeal}
+        appealSubmitting={loading}
         onClose={() => setPendingWorkStatus(null)}
       />
     </>

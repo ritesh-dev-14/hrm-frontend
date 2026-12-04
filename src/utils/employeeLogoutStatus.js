@@ -3,11 +3,11 @@ import API from "../services/api";
 export const isEmployeeRole = (role) =>
   ["EMPLOYEE", "HR"].includes(String(role || "").trim().toUpperCase());
 
-export const refreshEmployeeLogoutStatus = async () => {
+export const refreshEmployeeLogoutStatus = async (includeOtherRoles = false) => {
   const rawUser = localStorage.getItem("user");
   const user = rawUser ? JSON.parse(rawUser) : null;
 
-  if (!isEmployeeRole(user?.role)) {
+  if (!includeOtherRoles && !isEmployeeRole(user?.role)) {
     return { canLogout: true, skipped: true };
   }
 
@@ -60,7 +60,7 @@ export const refreshEmployeeLogoutStatus = async () => {
 
     const status = {
       ...payload,
-      role: "EMPLOYEE",
+      role: String(user?.role || "EMPLOYEE").trim().toUpperCase(),
       // Block logout if manager tasks OR EA tasks are still pending
       canLogout: backendCanLogout && !hasEaPending,
       pendingTasks,
@@ -77,7 +77,7 @@ export const refreshEmployeeLogoutStatus = async () => {
   } catch (error) {
     console.error("Failed to fetch employee logout status", error);
     const status = {
-      role: "EMPLOYEE",
+      role: String(user?.role || "EMPLOYEE").trim().toUpperCase(),
       canLogout: false,
       error: true,
       errorMessage: "Unable to verify logout status right now. Please try again.",
