@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../../../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PRIORITY_CONFIG } from '../../../utils/clientTier';
 import {
   UploadCloud,
   Calendar,
@@ -45,6 +46,7 @@ const HRManagerView = ({ projectId }) => {
   const [formData, setFormData] = useState({
     projectName: '',
     description: '',
+    clientPriority: '',
     endDate: '',
     frequency: 'monthly',
     renewalDate: '',
@@ -88,6 +90,7 @@ const HRManagerView = ({ projectId }) => {
         setFormData({
           projectName: projectData?.projectName || '',
           description: projectData?.description || '',
+          clientPriority: projectData?.clientPriority || '',
           endDate: projectData?.endDate ? projectData.endDate.split('T')[0] : '',
           frequency: projectData?.frequency || 'monthly',
           renewalDate: projectData?.renewalDate ? projectData.renewalDate.split('T')[0] : '',
@@ -143,6 +146,7 @@ const HRManagerView = ({ projectId }) => {
   const isSocialMediaDept = ["social media", "social media department"].includes(
     departmentName,
   );
+  const isClientPriorityDept = isSocialMediaDept || isSeoDept;
   const isMarketingDept = departmentName.includes("marketing");
   const isClientDetailsDept =
     isSocialMediaDept || isMarketingDept || isWebDev || isSeoDept;
@@ -273,6 +277,10 @@ const HRManagerView = ({ projectId }) => {
         description: formData.description?.trim() || null,
         endDate: formData.endDate ? new Date(formData.endDate).toISOString() : null,
       };
+
+      if (isClientPriorityDept) {
+        payload.clientPriority = formData.clientPriority || null;
+      }
 
       if (formData.assignTo.length > 0) {
         payload.assignTo = formData.assignTo;
@@ -512,6 +520,17 @@ const HRManagerView = ({ projectId }) => {
                       <label className="text-xs font-semibold text-slate-600">Project Description</label>
                       <textarea name="description" value={formData.description} onChange={handleInputChange} className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white/50 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all" rows="3" placeholder="Provide clear scopes..." />
                     </div>
+                    {isClientPriorityDept && (
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-xs font-semibold text-slate-600">Priority</label>
+                        <select name="clientPriority" value={formData.clientPriority} onChange={handleInputChange} className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white/50 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all">
+                          <option value="">— Not Set —</option>
+                          {Object.entries(PRIORITY_CONFIG).map(([value, config]) => (
+                            <option key={value} value={value}>{config.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     {isFrequencyDept && (
                       <div className="flex flex-col space-y-1.5">
                         <label className="text-xs font-semibold text-slate-600">Frequency</label>
