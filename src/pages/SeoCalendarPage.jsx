@@ -16,6 +16,12 @@ import {
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  ALL_MANAGERS_FILTER,
+  getUniqueProjectManagers,
+  projectMatchesManager,
+  UNASSIGNED_MANAGER_FILTER,
+} from "../utils/projectManagerFilters";
 
 const dateKey = (date) => [
   date.getFullYear(),
@@ -42,6 +48,7 @@ const SeoCalendarPage = () => {
   const [projects, setProjects] = useState([]);
   const [selectionOverrides, setSelectionOverrides] = useState({});
   const [projectSearch, setProjectSearch] = useState("");
+  const [managerFilter, setManagerFilter] = useState(ALL_MANAGERS_FILTER);
   const [loading, setLoading] = useState(true);
   const [projectsLoading, setProjectsLoading] = useState(canManageCalendar);
   const [saving, setSaving] = useState(false);
@@ -60,8 +67,10 @@ const SeoCalendarPage = () => {
   const activeEntries = monthEntries.get(activeDate) || [];
   const selectedProjectIds = selectionOverrides[activeDate] ??
     activeEntries.map((entry) => entry.projectId);
+  const managerOptions = useMemo(() => getUniqueProjectManagers(projects), [projects]);
   const visibleProjects = projects.filter((project) =>
-    project.projectName?.toLowerCase().includes(projectSearch.trim().toLowerCase()),
+    projectMatchesManager(project, managerFilter)
+    && project.projectName?.toLowerCase().includes(projectSearch.trim().toLowerCase()),
   );
   const scheduledCount = entries.length;
   const submittedCount = entries.filter((entry) => entry.report).length;
@@ -336,15 +345,32 @@ const SeoCalendarPage = () => {
                     </button>
                   )}
                 </div>
-                <label className="relative block">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={projectSearch}
-                    onChange={(event) => setProjectSearch(event.target.value)}
-                    placeholder="Search SEO projects"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                  />
-                </label>
+                <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <label className="relative block">
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={projectSearch}
+                      onChange={(event) => setProjectSearch(event.target.value)}
+                      placeholder="Search SEO projects"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                    />
+                  </label>
+                  <label>
+                    <span className="sr-only">Filter SEO projects by manager</span>
+                    <select
+                      aria-label="Filter SEO projects by manager"
+                      value={managerFilter}
+                      onChange={(event) => setManagerFilter(event.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 sm:min-w-44"
+                    >
+                      <option value={ALL_MANAGERS_FILTER}>All Managers</option>
+                      {managerOptions.map((manager) => (
+                        <option key={manager.id} value={manager.id}>{manager.name}</option>
+                      ))}
+                      <option value={UNASSIGNED_MANAGER_FILTER}>Unassigned</option>
+                    </select>
+                  </label>
+                </div>
                 <p className="mt-2 text-xs text-slate-400">
                   {selectedProjectIds.length} project{selectedProjectIds.length === 1 ? "" : "s"} selected for this date
                 </p>

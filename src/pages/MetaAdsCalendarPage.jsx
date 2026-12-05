@@ -11,6 +11,12 @@ import {
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  ALL_MANAGERS_FILTER,
+  getUniqueProjectManagers,
+  projectMatchesManager,
+  UNASSIGNED_MANAGER_FILTER,
+} from "../utils/projectManagerFilters";
 
 const formatBudget = (value) => {
   if (value === "" || value == null) return "Not set";
@@ -41,6 +47,7 @@ const MetaAdsCalendarPage = () => {
   const [plans, setPlans] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState("");
+  const [managerFilter, setManagerFilter] = useState(ALL_MANAGERS_FILTER);
   const [loading, setLoading] = useState(true);
   const [savingProjectId, setSavingProjectId] = useState("");
   const [error, setError] = useState("");
@@ -89,15 +96,16 @@ const MetaAdsCalendarPage = () => {
     };
   }, [year, monthNumber]);
 
+  const managerOptions = useMemo(() => getUniqueProjectManagers(plans), [plans]);
   const visiblePlans = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return plans;
     return plans.filter((plan) =>
-      `${plan.projectName || ""} ${plan.clientName || ""} ${plan.departmentName || ""}`
+      projectMatchesManager(plan, managerFilter)
+      && (!query || `${plan.projectName || ""} ${plan.clientName || ""} ${plan.departmentName || ""}`
         .toLowerCase()
-        .includes(query),
+        .includes(query)),
     );
-  }, [plans, search]);
+  }, [plans, search, managerFilter]);
 
   const changeMonth = (offset) => {
     setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
@@ -203,15 +211,32 @@ const MetaAdsCalendarPage = () => {
                 {plans.filter((plan) => plan.planId && plan.amount != null && plan.area && plan.objective).length} of {plans.length} projects have a complete monthly plan
               </p>
             </div>
-            <label className="relative block sm:w-72">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search projects"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
-              />
-            </label>
+            <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto]">
+              <label className="relative block sm:w-72">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search projects"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                />
+              </label>
+              <label>
+                <span className="sr-only">Filter Meta Ads projects by manager</span>
+                <select
+                  aria-label="Filter Meta Ads projects by manager"
+                  value={managerFilter}
+                  onChange={(event) => setManagerFilter(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:min-w-44"
+                >
+                  <option value={ALL_MANAGERS_FILTER}>All Managers</option>
+                  {managerOptions.map((manager) => (
+                    <option key={manager.id} value={manager.id}>{manager.name}</option>
+                  ))}
+                  <option value={UNASSIGNED_MANAGER_FILTER}>Unassigned</option>
+                </select>
+              </label>
+            </div>
           </div>
 
           {error && (
@@ -226,7 +251,7 @@ const MetaAdsCalendarPage = () => {
             </div>
           ) : visiblePlans.length === 0 ? (
             <div className="px-5 py-16 text-center text-sm text-slate-500">
-              {plans.length ? "No projects match your search." : "No Meta Ads projects found."}
+              {plans.length ? "No projects match your filters." : "No Meta Ads projects found."}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">

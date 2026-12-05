@@ -54,6 +54,7 @@ const ManagerTaskPage = lazy(() => import("../pages/Manager/ManagerTasksPage.jsx
 const ShootPage = lazy(() => import("../components/shoots/ShootPage.jsx"));
 const ShootWorkspaceDetails = lazy(() => import("../components/shoots/manager/ShootWorkspaceDetails.jsx"));
 const ShootManagementPage = lazy(() => import("../components/shoots/ShootManagementPage.jsx"));
+const ShootStatusPage = lazy(() => import("../pages/ShootStatusPage.jsx"));
 
 // editor
 const EditorPage = lazy(() => import("../components/editor/EditorPage.jsx"));
@@ -187,6 +188,16 @@ export const AppRoutes = () => {
             element={
               hasRole("ADMIN", "HR", "MANAGER", "EA", "COORDINATOR") ? (
                 <ShootManagementPage />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
+            }
+          />
+          <Route
+            path="/shoot-status"
+            element={
+              hasRole("ADMIN", "HR", "EA", "COORDINATOR") ? (
+                <ShootStatusPage />
               ) : (
                 <Navigate to="/dashboard" replace />
               )

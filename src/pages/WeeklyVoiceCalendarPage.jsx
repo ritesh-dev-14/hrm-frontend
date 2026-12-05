@@ -16,6 +16,13 @@ import {
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  ALL_MANAGERS_FILTER,
+  getProjectManagers,
+  getUniqueProjectManagers,
+  projectMatchesManager,
+  UNASSIGNED_MANAGER_FILTER,
+} from "../utils/projectManagerFilters";
 
 const dateKey = (date) => [
   date.getFullYear(),
@@ -73,6 +80,7 @@ const WeeklyVoiceCalendarPage = () => {
   const [selectionOverrides, setSelectionOverrides] = useState({});
   const [projectSearch, setProjectSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
+  const [managerFilter, setManagerFilter] = useState(ALL_MANAGERS_FILTER);
   const [loading, setLoading] = useState(true);
   const [projectsLoading, setProjectsLoading] = useState(canManageCalendar);
   const [saving, setSaving] = useState(false);
@@ -95,9 +103,11 @@ const WeeklyVoiceCalendarPage = () => {
   const activeEntries = entriesByDate.get(activeDate) || [];
   const selectedProjectIds = selectionOverrides[activeDate]
     ?? activeEntries.map((entry) => entry.projectId);
+  const managerOptions = useMemo(() => getUniqueProjectManagers(projects), [projects]);
   const visibleProjects = projects.filter((project) => {
     const category = departmentCategory(project.department?.name);
     return (departmentFilter === "ALL" || category === departmentFilter)
+      && projectMatchesManager(project, managerFilter)
       && project.projectName?.toLowerCase().includes(projectSearch.trim().toLowerCase());
   });
   const receivedCount = entries.filter(entryIsComplete).length;
@@ -379,15 +389,32 @@ const WeeklyVoiceCalendarPage = () => {
                     </button>
                   ))}
                 </div>
-                <label className="relative block">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={projectSearch}
-                    onChange={(event) => setProjectSearch(event.target.value)}
-                    placeholder="Search projects"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                  />
-                </label>
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <label className="relative block">
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={projectSearch}
+                      onChange={(event) => setProjectSearch(event.target.value)}
+                      placeholder="Search projects"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    />
+                  </label>
+                  <label>
+                    <span className="sr-only">Filter weekly voice projects by manager</span>
+                    <select
+                      aria-label="Filter weekly voice projects by manager"
+                      value={managerFilter}
+                      onChange={(event) => setManagerFilter(event.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:min-w-44"
+                    >
+                      <option value={ALL_MANAGERS_FILTER}>All Managers</option>
+                      {managerOptions.map((manager) => (
+                        <option key={manager.id} value={manager.id}>{manager.name}</option>
+                      ))}
+                      <option value={UNASSIGNED_MANAGER_FILTER}>Unassigned</option>
+                    </select>
+                  </label>
+                </div>
                 <p className="mt-2 text-xs text-slate-400">{selectedProjectIds.length} projects selected</p>
                 <div className="mt-2 max-h-52 space-y-1 overflow-y-auto rounded-xl border border-slate-100 p-2">
                   {projectsLoading ? (
@@ -405,7 +432,11 @@ const WeeklyVoiceCalendarPage = () => {
                         className="h-4 w-4 accent-blue-600"
                       />
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{project.projectName}</span>
-                      <span className="text-[10px] text-slate-400">{project.department?.name}</span>
+                      <span className="text-right text-[10px] text-slate-400">
+                        {getProjectManagers(project).map((manager) => manager.name).join(", ") || "Unassigned"}
+                        {" · "}
+                        {project.department?.name}
+                      </span>
                     </label>
                   ))}
                 </div>

@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Check, Copy, LoaderCircle, MessageSquareText, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, Check, Copy, LoaderCircle, MessageSquareText, RefreshCw, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import API from "../services/api";
 
-const fetchPreviews = () => API.get("/api/whatsapp-messages/previews");
+const PAGE_SIZE = 12;
+
+const fetchPreviews = ({ page, search }) =>
+  API.get("/api/whatsapp-messages/previews", {
+    params: { page, limit: PAGE_SIZE, search },
+  });
+
+const formatShootDate = (date) => {
+  if (!date) return "N/A";
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return "N/A";
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+};
 
 const buildProjectSpecificMessage = (message) => {
   const parameters = message.templateParameters || [];
@@ -52,6 +68,13 @@ const buildProjectSpecificMessage = (message) => {
         `Last Content Uploaded: ${report.lastContentUploaded || "No content uploaded yet"}`,
         `Next Expected Upload Date: ${report.nextExpectedUploadDate || "Not scheduled"}`,
         "",
+        "🎥 SHOOT STATUS",
+        `Status: ${String(report.shootStatus || "").toUpperCase() === "PLANNED" ? "Planned" : String(report.shootStatus || "").toUpperCase() === "NOT_PLANNED" ? "Not Planned" : "Not updated"}`,
+        `Tentative Shoot Date: ${String(report.shootStatus || "").toUpperCase() === "PLANNED" ? formatShootDate(report.tentativeShootDate) : "N/A"}`,
+        ...(String(report.shootStatus || "").toUpperCase() === "NOT_PLANNED"
+          ? [`Reason: ${report.shootStatusReason || "Not provided"}`]
+          : []),
+        "",
       ]),
       "📌 PENDING FROM YOUR SIDE",
       (pendingItemsByDepartment.socialMedia || []).join("\n") || "• None",
@@ -73,10 +96,19 @@ const buildProjectSpecificMessage = (message) => {
 export default function MessagesPage() {
   const [messages, setMessages] = useState([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copiedGroupId, setCopiedGroupId] = useState(null);
   const [copyFailedGroupId, setCopyFailedGroupId] = useState(null);
+  const requestSequence = useRef(0);
 
   const copyMessage = async (message) => {
     const text = message.messageBody || "";
@@ -117,44 +149,47 @@ export default function MessagesPage() {
       throw new Error("The server returned an invalid preview list.");
     }
     setMessages(data.map(buildProjectSpecificMessage));
+    const pageInfo = response.data?.pagination;
+    setPagination({
+      page: pageInfo?.page || 1,
+      limit: pageInfo?.limit || PAGE_SIZE,
+      total: pageInfo?.total ?? data.length,
+      totalPages: pageInfo?.totalPages ?? Math.ceil(data.length / PAGE_SIZE),
+    });
+    if (pageInfo?.page) setCurrentPage(pageInfo.page);
   }, []);
 
   const loadPreviews = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError("");
     try {
-      updatePreviews(await fetchPreviews());
+      const response = await fetchPreviews({ page: currentPage, search: debouncedSearch });
+      if (requestId === requestSequence.current) updatePreviews(response);
     } catch (requestError) {
       console.error("Unable to load client message previews:", requestError);
-      setError(requestError.response?.data?.message || "Could not load client message previews.");
+      if (requestId === requestSequence.current) {
+        setError(requestError.response?.data?.message || "Could not load client message previews.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [updatePreviews]);
+  }, [currentPage, debouncedSearch, updatePreviews]);
 
   useEffect(() => {
-    let mounted = true;
-    fetchPreviews()
-      .then((response) => {
-        if (mounted) updatePreviews(response);
-      })
-      .catch((requestError) => {
-        console.error("Unable to load client message previews:", requestError);
-        if (mounted) setError(requestError.response?.data?.message || "Could not load client message previews.");
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [updatePreviews]);
+    const debounce = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(debounce);
+  }, [search]);
 
-  const visibleMessages = messages.filter((message) => (
-    `${message.projectNames.join(" ")} ${message.clientName} ${message.departmentNames.join(" ")}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase())
-  ));
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch]);
+
+  useEffect(() => {
+    loadPreviews();
+  }, [loadPreviews]);
+
+  const visibleMessages = messages;
   return (
     <main className="min-h-screen bg-slate-50 p-4 md:p-8">
       <header className="mx-auto mb-7 flex max-w-7xl flex-wrap items-center justify-between gap-4">
@@ -198,14 +233,20 @@ export default function MessagesPage() {
           />
         </label>
 
+        {loading && messages.length > 0 && (
+          <p className="mb-4 text-xs font-medium text-indigo-600" role="status">
+            Loading client messages...
+          </p>
+        )}
+
         {loading && messages.length === 0 ? (
           <div className="flex justify-center py-20 text-indigo-600"><LoaderCircle className="animate-spin" /></div>
         ) : visibleMessages.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center text-slate-500">
-            {messages.length ? "No clients match your search." : "No messaging-enabled client projects were found."}
+            {debouncedSearch ? "No clients match your search." : "No messaging-enabled client projects were found."}
           </div>
         ) : (
-          <div className="grid gap-5 xl:grid-cols-2">
+          <div className={`grid gap-5 xl:grid-cols-2 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
             {visibleMessages.map((message) => (
               <article key={message.groupId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-100 px-5 py-4">
@@ -263,6 +304,39 @@ export default function MessagesPage() {
               </article>
             ))}
           </div>
+        )}
+
+        {pagination.total > 0 && (
+          <nav
+            aria-label="Client message pages"
+            className="mt-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-sm text-slate-600">
+              Showing {(pagination.page - 1) * pagination.limit + 1}-
+              {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} clients
+            </p>
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={loading || pagination.page <= 1}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft size={16} /> Previous
+              </button>
+              <span className="min-w-20 text-center text-sm font-semibold text-slate-700">
+                Page {pagination.page} of {pagination.totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => page + 1)}
+                disabled={loading || pagination.page >= pagination.totalPages}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next <ChevronRight size={16} />
+              </button>
+            </div>
+          </nav>
         )}
       </section>
     </main>

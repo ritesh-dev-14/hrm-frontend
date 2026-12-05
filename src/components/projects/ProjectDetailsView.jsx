@@ -90,7 +90,8 @@ const ProjectDetailsView = ({ projectId, onBack, userRole = "", initialSeoReport
 
   // Strict structural role verification
   const isManager = userRole?.toUpperCase() === "MANAGER";
-  const currentUserId = JSON.parse(localStorage.getItem("user") || "{}")?.id;
+  const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const currentUserId = currentUser?.id;
 
   useEffect(() => {
     fetchProjectDetails();
@@ -170,6 +171,7 @@ const ProjectDetailsView = ({ projectId, onBack, userRole = "", initialSeoReport
 
       // Build payload conditionally based on what the manager is actually allowed to update
       const payload = {};
+
 
       // SEO credentials
       if (isSeoDept) {
