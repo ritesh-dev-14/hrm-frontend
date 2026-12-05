@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Copy,
   ExternalLink,
   FileAudio,
   FileText,
@@ -78,6 +79,10 @@ const WeeklyVoiceCalendarPage = () => {
   const [entries, setEntries] = useState([]);
   const [projects, setProjects] = useState([]);
   const [selectionOverrides, setSelectionOverrides] = useState({});
+  const [copyMode, setCopyMode] = useState(false);
+  const [copySourceDate, setCopySourceDate] = useState("");
+  const [copySourceProjectIds, setCopySourceProjectIds] = useState([]);
+  const [copyDestinationDates, setCopyDestinationDates] = useState([]);
   const [projectSearch, setProjectSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
   const [managerFilter, setManagerFilter] = useState(ALL_MANAGERS_FILTER);
@@ -183,11 +188,21 @@ const WeeklyVoiceCalendarPage = () => {
   const changeMonth = (offset) => {
     const next = new Date(year, monthIndex + offset, 1);
     setMonth(next);
-    setActiveDate(dateKey(next));
+    if (!copyMode) setActiveDate(dateKey(next));
     setSelectedDates([]);
+    if (copyMode) setCopyDestinationDates([]);
   };
 
   const selectDate = (value) => {
+    if (copyMode) {
+      if (value === copySourceDate) return;
+      setCopyDestinationDates((previous) =>
+        previous.includes(value)
+          ? previous.filter((date) => date !== value)
+          : [...previous, value].sort(),
+      );
+      return;
+    }
     setActiveDate(value);
     if (!canManageCalendar) return;
     setSelectedDates((previous) =>
@@ -207,6 +222,62 @@ const WeeklyVoiceCalendarPage = () => {
           : [...current, projectId],
       };
     });
+  };
+
+  const startCopySchedule = () => {
+    const sourceProjectIds = [...new Set(selectedProjectIds)];
+    if (sourceProjectIds.length === 0) return;
+    setCopySourceDate(activeDate);
+    setCopySourceProjectIds(sourceProjectIds);
+    setCopyDestinationDates([]);
+    setCopyMode(true);
+  };
+
+  const cancelCopySchedule = () => {
+    setCopyMode(false);
+    setCopySourceDate("");
+    setCopySourceProjectIds([]);
+    setCopyDestinationDates([]);
+  };
+
+  const copyScheduleToDates = async () => {
+    if (copyDestinationDates.length === 0 || copySourceProjectIds.length === 0) return;
+
+    setSaving(true);
+    setError("");
+    let copiedCount = 0;
+    try {
+      for (const date of copyDestinationDates) {
+        const existingProjectIds = selectionOverrides[date]
+          ?? (entriesByDate.get(date) || []).map((entry) => entry.projectId);
+        const projectIds = [...new Set([...existingProjectIds, ...copySourceProjectIds])];
+        const response = await API.put("/api/weekly-voice-reports/calendar", {
+          dates: [date],
+          projectIds,
+        });
+        const savedEntries = response.data?.data || [];
+        setEntries((previous) => [
+          ...previous.filter((entry) => entry.date !== date),
+          ...savedEntries,
+        ]);
+        setSelectionOverrides((previous) => {
+          const next = { ...previous };
+          delete next[date];
+          return next;
+        });
+        copiedCount += 1;
+      }
+
+      toast.success(`Schedule copied to ${copiedCount} date${copiedCount === 1 ? "" : "s"}. Existing projects were kept.`);
+      cancelCopySchedule();
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || "Could not copy the schedule.";
+      setError(copiedCount > 0
+        ? `Copied to ${copiedCount} date${copiedCount === 1 ? "" : "s"}, but another destination failed: ${message}`
+        : message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveSchedule = async () => {
@@ -284,7 +355,11 @@ const WeeklyVoiceCalendarPage = () => {
               <div>
                 <h2 className="text-lg font-extrabold">{month.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  {canManageCalendar ? "Select one or more dates to schedule projects" : "Choose a date to view assigned reports"}
+                  {copyMode
+                    ? `Select destination dates to copy the schedule from ${formatDate(copySourceDate)}`
+                    : canManageCalendar
+                      ? "Select one or more dates to schedule projects"
+                      : "Choose a date to view assigned reports"}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -311,7 +386,9 @@ const WeeklyVoiceCalendarPage = () => {
                   const key = dateKey(day);
                   const dayEntries = entriesByDate.get(key) || [];
                   const currentMonth = day.getMonth() === monthIndex;
-                  const selected = selectedDates.includes(key);
+                  const selected = copyMode
+                    ? copyDestinationDates.includes(key)
+                    : selectedDates.includes(key);
                   const focused = key === activeDate;
                   const received = dayEntries.filter(entryIsComplete).length;
                   return (
@@ -349,26 +426,69 @@ const WeeklyVoiceCalendarPage = () => {
                 </div>
                 <h2 className="mt-1 text-xl font-black">{formatDate(activeDate)}</h2>
                 {canManageCalendar && (
-                  <p className="mt-1 text-xs font-medium text-slate-400">{selectedDates.length} date{selectedDates.length === 1 ? "" : "s"} selected</p>
+                  <p className="mt-1 text-xs font-medium text-slate-400">
+                    {copyMode
+                      ? `${copyDestinationDates.length} destination date${copyDestinationDates.length === 1 ? "" : "s"} selected`
+                      : `${selectedDates.length} date${selectedDates.length === 1 ? "" : "s"} selected`}
+                  </p>
                 )}
               </div>
               {canManageCalendar && (
-                <button
-                  type="button"
-                  disabled={saving || projectsLoading || selectedDates.length === 0 || !isSelectionDirty}
-                  onClick={saveSchedule}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                  {selectedDates.length > 1 ? `Save ${selectedDates.length} dates` : "Save"}
-                </button>
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                  {copyMode ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={cancelCopySchedule}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || projectsLoading || copyDestinationDates.length === 0}
+                        onClick={copyScheduleToDates}
+                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {saving ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
+                        Copy to {copyDestinationDates.length} date{copyDestinationDates.length === 1 ? "" : "s"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {selectedProjectIds.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={saving || projectsLoading}
+                          onClick={startCopySchedule}
+                          className="inline-flex items-center gap-2 rounded-xl border border-blue-200 px-3 py-2.5 text-sm font-bold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Copy size={16} />
+                          Copy schedule
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={saving || projectsLoading || selectedDates.length === 0 || !isSelectionDirty}
+                        onClick={saveSchedule}
+                        className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {saving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                        {selectedDates.length > 1 ? `Save ${selectedDates.length} dates` : "Save"}
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
             </div>
 
             {canManageCalendar && (
               <div className="mb-5">
                 <p className="mb-3 rounded-xl bg-blue-50 px-3 py-2.5 text-xs text-blue-800">
-                  The project list selected below will be assigned to every selected date.
+                  {copyMode
+                    ? `Copying ${copySourceProjectIds.length} project${copySourceProjectIds.length === 1 ? "" : "s"} from ${formatDate(copySourceDate)}. Existing projects on destination dates will be kept.`
+                    : "The project list selected below will be assigned to every selected date."}
                 </p>
                 <div className="mb-3 flex flex-wrap gap-2">
                   {[
@@ -429,6 +549,7 @@ const WeeklyVoiceCalendarPage = () => {
                         type="checkbox"
                         checked={selectedProjectIds.includes(project.id)}
                         onChange={() => toggleProject(project.id)}
+                        disabled={copyMode}
                         className="h-4 w-4 accent-blue-600"
                       />
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{project.projectName}</span>
