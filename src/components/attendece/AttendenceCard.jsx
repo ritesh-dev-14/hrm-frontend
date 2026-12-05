@@ -353,6 +353,33 @@ export default function AttendanceCard({ compact = false }) {
     }
   };
 
+  const handleRefreshPendingStatus = async () => {
+    try {
+      setLoading(true);
+      const role = String(user?.role || "").toUpperCase();
+      const refreshStatus = role === "MANAGER"
+        ? () => refreshManagerLogoutStatus(true)
+        : () => refreshEmployeeLogoutStatus(true);
+      const [latestStatus, attendanceResponse] = await Promise.all([
+        refreshStatus(),
+        getTodayAttendance(),
+      ]);
+      const appealStatus = attendanceResponse?.data?.data?.endWorkAppeal?.status || "NONE";
+      setPendingWorkStatus({
+        ...latestStatus,
+        role,
+        canAppeal: !latestStatus.error && latestStatus.canLogout === false &&
+          appealStatus !== "PENDING" && appealStatus !== "APPROVED",
+        workdayAppealStatus: appealStatus,
+        message: latestStatus.errorMessage || latestStatus.message,
+      });
+    } catch (error) {
+      console.error("Failed to refresh pending work status", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     handleClockOutRef.current = handleClockOut;
   });
@@ -547,6 +574,7 @@ export default function AttendanceCard({ compact = false }) {
           action="end-work"
           onSubmitAppeal={handleSubmitEndWorkAppeal}
           appealSubmitting={loading}
+          onRefreshStatus={handleRefreshPendingStatus}
           onClose={() => setPendingWorkStatus(null)}
         />
       </>
@@ -791,6 +819,7 @@ export default function AttendanceCard({ compact = false }) {
         action="end-work"
         onSubmitAppeal={handleSubmitEndWorkAppeal}
         appealSubmitting={loading}
+        onRefreshStatus={handleRefreshPendingStatus}
         onClose={() => setPendingWorkStatus(null)}
       />
     </>
