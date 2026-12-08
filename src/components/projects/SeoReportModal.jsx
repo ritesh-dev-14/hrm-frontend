@@ -20,6 +20,7 @@ const SeoReportModal = ({ projectId, clientPhone = "", report = null, initialChe
   const [keywords, setKeywords] = useState(report?.keywords?.length ? report.keywords : [""]);
   const [clientContactNumber, setClientContactNumber] = useState(report?.clientContactNumber || clientPhone);
   const [rankingNo, setRankingNo] = useState(report?.rankingNo?.toString() || "");
+  const [pageNumber, setPageNumber] = useState(report?.pageNumber?.toString() || "");
   const [checkDate, setCheckDate] = useState(report?.checkDate ? new Date(report.checkDate).toISOString().slice(0, 10) : initialCheckDate);
   const [sheetUrl, setSheetUrl] = useState(report?.sheetUrl || "");
   const [remarks, setRemarks] = useState(report?.remarks || "");
@@ -92,6 +93,13 @@ const SeoReportModal = ({ projectId, clientPhone = "", report = null, initialChe
       setError("Please enter a valid ranking number.");
       return;
     }
+    if (pageNumber !== "") {
+      const parsedPageNumber = Number(pageNumber);
+      if (!Number.isInteger(parsedPageNumber) || parsedPageNumber < 1 || parsedPageNumber > 999999) {
+        setError("Please enter a valid page number.");
+        return;
+      }
+    }
     if (!checkDate) {
       setError("Please select a check date.");
       return;
@@ -116,6 +124,7 @@ const SeoReportModal = ({ projectId, clientPhone = "", report = null, initialChe
       formData.append("projectId", projectId);
       formData.append("keywords", JSON.stringify(cleanKeywords));
       formData.append("rankingNo", rankingNo);
+      formData.append("pageNumber", pageNumber);
       formData.append("checkDate", checkDate);
       formData.append("sheetUrl", sheetUrl.trim());
       if (remarks) formData.append("remarks", remarks);
@@ -273,6 +282,24 @@ const SeoReportModal = ({ projectId, clientPhone = "", report = null, initialChe
                     required
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                  <FileText size={12} />
+                  Page Number
+                  <span className="text-slate-300 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="999999"
+                  step="1"
+                  value={pageNumber}
+                  onChange={(e) => setPageNumber(e.target.value)}
+                  placeholder="e.g. 2"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 transition placeholder-slate-400"
+                />
               </div>
 
               <div>
