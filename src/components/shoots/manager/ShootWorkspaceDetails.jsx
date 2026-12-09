@@ -2212,7 +2212,7 @@ export default function ShootWorkspaceDetails() {
                   Description
                 </label>
                 <textarea
-                  rows="2"
+                  rows="3"
                   disabled={isActionLoading}
                   value={subtaskForm.description}
                   onChange={(e) =>
@@ -2222,7 +2222,7 @@ export default function ShootWorkspaceDetails() {
                     })
                   }
                   placeholder="Map clear production guidelines step specifications requirements matrices..."
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50/40 text-sm resize-none disabled:opacity-50"
+                  className="w-full min-h-[96px] px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50/40 text-sm resize-y disabled:opacity-50"
                 />
               </div>
 
