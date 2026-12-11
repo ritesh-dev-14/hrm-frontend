@@ -62,9 +62,17 @@ const NAV_CONFIG = [
       { id: "web-development-projects", label: "Web Development", icon: Code2, path: "/web-development-projects" },
     ],
   },
-  { id: "seo-calendar", label: "SEO Calendar", icon: CalendarDays, path: "/seo-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
-  { id: "meta-ads-calendar", label: "Meta Ads Calendar", icon: CalendarDays, path: "/meta-ads-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
-  { id: "weekly-voice-calendar", label: "Weekly Voice Calendar", icon: CalendarDays, path: "/weekly-voice-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
+  {
+    id: "calendar",
+    label: "Calendar",
+    icon: CalendarDays,
+    roles: ["ADMIN", "HR", "MANAGER"],
+    children: [
+      { id: "seo-calendar", label: "SEO Calendar", icon: CalendarDays, path: "/seo-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
+      { id: "meta-ads-calendar", label: "Meta Ads Calendar", icon: CalendarDays, path: "/meta-ads-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
+      { id: "weekly-voice-calendar", label: "Weekly Voice Calendar", icon: CalendarDays, path: "/weekly-voice-calendar", roles: ["ADMIN", "HR", "MANAGER"] },
+    ],
+  },
   { id: "project-onboard", label: "Project Onboard", icon: ClipboardCheck, path: "/project-onboard", roles: ["ADMIN", "HR", "COORDINATOR"] },
   { id: "shoots", label: "Shoots", icon: Camera, path: "/shoot", roles: ["MANAGER", "EMPLOYEE"], departments: ["Social Media Department", "social media department"] },
   { id: "my-shoot-tasks", label: "My Shoot Tasks", icon: Camera, path: "/shoot-tasks", roles: ["MANAGER"] },
@@ -159,6 +167,11 @@ export default function ProfessionalSidebar({ children }) {
   );
   const [employeeOpen, setEmployeeOpen] = useState(() =>
     ["/hr/employees-attendance", "/hr/employees-leaves", "/hr/team", "/leave", "/payslips"].some(
+      (path) => window.location.pathname.startsWith(path),
+    ),
+  );
+  const [calendarOpen, setCalendarOpen] = useState(() =>
+    ["/seo-calendar", "/meta-ads-calendar", "/weekly-voice-calendar"].some(
       (path) => window.location.pathname.startsWith(path),
     ),
   );
@@ -676,11 +689,11 @@ export default function ProfessionalSidebar({ children }) {
           children: item.children.filter((child) => managerProjectChildIds.includes(child.id)),
         };
       }
-      if (item.id === "employee") {
+      if (item.children?.some((child) => child.roles)) {
         return {
           ...item,
           children: item.children.filter((child) =>
-            child.roles.some((childRole) => userRoles.includes(childRole)),
+            !child.roles || child.roles.some((childRole) => userRoles.includes(childRole)),
           ),
         };
       }
@@ -710,6 +723,9 @@ export default function ProfessionalSidebar({ children }) {
     }
     if (["employee-attendance", "employee-leaves", "team", "leave", "payslips"].includes(item.id)) {
       setEmployeeOpen(true);
+    }
+    if (["seo-calendar", "meta-ads-calendar", "weekly-voice-calendar"].includes(item.id)) {
+      setCalendarOpen(true);
     }
     navigate(item.path);
     setMobileOpen(false);
@@ -785,7 +801,11 @@ export default function ProfessionalSidebar({ children }) {
             ) return null;
 
             const hasChildren = item.children?.length > 0;
-            const submenuOpen = item.id === "employee" ? employeeOpen : projectsOpen;
+            const submenuOpen = item.id === "employee"
+              ? employeeOpen
+              : item.id === "calendar"
+                ? calendarOpen
+                : projectsOpen;
             const activeChild = hasChildren && item.children.some((child) => activeId === child.id);
             const active = activeId === item.id || activeChild;
 
@@ -814,10 +834,12 @@ export default function ProfessionalSidebar({ children }) {
                     if (hasChildren && !isCollapsed) {
                       if (item.id === "employee") {
                         setEmployeeOpen((open) => !open);
+                      } else if (item.id === "calendar") {
+                        setCalendarOpen((open) => !open);
                       } else {
                         setProjectsOpen((open) => !open);
                       }
-                    } else if (item.id === "employee" && hasChildren) {
+                    } else if (hasChildren && item.id !== "project") {
                       setCollapsed(false);
                     } else {
                       handleNavClick(item);
