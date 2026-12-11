@@ -107,11 +107,19 @@ const NAV_CONFIG = [
   { id: "uploads", label: "Uploads", icon: FolderOpen, path: "/uploads", roles: ["ADMIN", "HR", "MANAGER", "EMPLOYEE", "EA", "COORDINATOR"] },
   { id: "marketing", label: "Marketing Reports", icon: TrendingUp, path: "/marketing", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
   { id: "manager-incentives", label: "Manager Incentives", icon: TrendingUp, path: "/manager-incentives", roles: ["ADMIN", "HR", "COORDINATOR"] },
-  { id: "daily-reports", label: "Daily Reports", icon: Megaphone, path: "/daily-reports", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
+  {
+    id: "reports-group",
+    label: "Reports",
+    icon: BarChart2,
+    roles: ["ADMIN", "HR", "EA", "COORDINATOR"],
+    children: [
+      { id: "daily-reports-admin", label: "Daily Reports", icon: Megaphone, path: "/daily-reports", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
+      { id: "department-reports", label: "Department Reports", icon: BarChart2, path: "/department-reports", roles: ["HR", "EA"] },
+      { id: "data", label: "Data", icon: Database, path: "/data", roles: ["HR", "EA"] },
+      { id: "reports-overview", label: "Reports", icon: BarChart2, path: "/reports/overview", roles: ["HR"] },
+    ],
+  },
   { id: "messages", label: "Messages", icon: MessageSquareText, path: "/messages", roles: ["ADMIN", "HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
-  { id: "department-reports", label: "Department Reports", icon: BarChart2, path: "/department-reports", roles: ["HR", "EA"] },
-  { id: "data", label: "Data", icon: Database, path: "/data", roles: ["HR", "EA"] },
-  { id: "reports-overview", label: "Reports", icon: BarChart2, path: "/reports/overview", roles: ["HR"] },
 ];
 
 const WIDE = 260;
@@ -172,6 +180,11 @@ export default function ProfessionalSidebar({ children }) {
   );
   const [calendarOpen, setCalendarOpen] = useState(() =>
     ["/seo-calendar", "/meta-ads-calendar", "/weekly-voice-calendar"].some(
+      (path) => window.location.pathname.startsWith(path),
+    ),
+  );
+  const [reportsOpen, setReportsOpen] = useState(() =>
+    ["/daily-reports", "/department-reports", "/data", "/reports/overview"].some(
       (path) => window.location.pathname.startsWith(path),
     ),
   );
@@ -727,6 +740,9 @@ export default function ProfessionalSidebar({ children }) {
     if (["seo-calendar", "meta-ads-calendar", "weekly-voice-calendar"].includes(item.id)) {
       setCalendarOpen(true);
     }
+    if (["daily-reports-admin", "department-reports", "data", "reports-overview"].includes(item.id)) {
+      setReportsOpen(true);
+    }
     navigate(item.path);
     setMobileOpen(false);
 
@@ -805,7 +821,9 @@ export default function ProfessionalSidebar({ children }) {
               ? employeeOpen
               : item.id === "calendar"
                 ? calendarOpen
-                : projectsOpen;
+                : item.id === "reports-group"
+                  ? reportsOpen
+                  : projectsOpen;
             const activeChild = hasChildren && item.children.some((child) => activeId === child.id);
             const active = activeId === item.id || activeChild;
 
@@ -836,6 +854,8 @@ export default function ProfessionalSidebar({ children }) {
                         setEmployeeOpen((open) => !open);
                       } else if (item.id === "calendar") {
                         setCalendarOpen((open) => !open);
+                      } else if (item.id === "reports-group") {
+                        setReportsOpen((open) => !open);
                       } else {
                         setProjectsOpen((open) => !open);
                       }
