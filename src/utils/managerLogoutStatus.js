@@ -105,6 +105,24 @@ export const getManagerPendingSeoProjects = async (date = getLocalDateString()) 
     }));
 };
 
+export const getManagerPendingStatusForDate = async (date) => {
+  const [response, pendingSeo] = await Promise.all([
+    API.get("/api/manager/logout-status", { params: { date } }),
+    getManagerPendingSeoProjects(date),
+  ]);
+  const payload = response?.data?.data || {};
+
+  return {
+    ...payload,
+    pendingEaTasks: payload.pendingEaTasks ?? payload.assignedActions ?? [],
+    pendingMarketingReports: payload.pendingMarketingReports ?? payload.metaAdsProjects ?? [],
+    pendingWeeklyVoiceReports: payload.pendingWeeklyVoiceReports ?? [],
+    pendingUploads: payload.pendingUploads ?? [],
+    pendingUploadsCount: payload.pendingUploads?.length ?? 0,
+    pendingSeo,
+  };
+};
+
 export const refreshManagerLogoutStatus = async (forceRefresh = false) => {
   const rawUser = localStorage.getItem("user");
   const user = rawUser ? JSON.parse(rawUser) : null;

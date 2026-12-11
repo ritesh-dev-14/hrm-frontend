@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { BarChart2, CheckCircle2, ClipboardList, Eye, X, FolderOpen, Filter, Clock3, Mic, CalendarDays } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -8,6 +8,7 @@ import HrUploads from "../HR/HrUploads";
 import {
   getManagerAssignment,
   getManagerPendingCategories,
+  getManagerPendingStatusForDate,
   getLocalDateString,
   refreshManagerLogoutStatus,
   submitMarketingUnableReason,
@@ -136,6 +137,7 @@ const itemStatus = (item) => String(item.status || item.submissionStatus || "PEN
 
 export default function ManagerPendingPage() {
   const { role, user } = useAuth();
+  const userId = user?.id;
   const navigate = useNavigate();
   const [tasks, setTasks] = useState([]);
   const [status, setStatus] = useState({ pendingMarketingReports: [] });
@@ -153,72 +155,85 @@ export default function ManagerPendingPage() {
   const [pendingFilter, setPendingFilter] = useState("today");
   const [dateFilter, setDateFilter] = useState("");
 
-  const loadData = useCallback(async () => {
-    if (role !== "MANAGER" || !user?.id) return;
+  const updateDateFilter = (value) => {
+    if (value === dateFilter) return;
     setLoading(true);
     setError("");
-    try {
-      const [logoutStatus, assignedRes] = await Promise.all([
-        refreshManagerLogoutStatus(),
-        API.get(`/api/coordinator-assignments/assigned-to/${user.id}`, {
-          params: { take: 1000, limit: 1000, pageSize: 1000, all: true },
-        }).catch(() => null),
-      ]);
-
-      const rawAssigned = assignedRes?.data?.data?.data || assignedRes?.data?.data || assignedRes?.data || [];
-      const assignedList = Array.isArray(rawAssigned) ? rawAssigned : [];
-      const logoutEaTasks = logoutStatus?.pendingEaTasks || [];
-
-      // Combine both sources, keying by ID so no duplicates
-      const eaTasksMap = new Map();
-
-      assignedList.forEach((a) => {
-        const id = a.id || a.assignmentId;
-        if (id) {
-          eaTasksMap.set(String(id), {
-            ...a,
-            assignmentId: id,
-            taskId: a.taskId || a.task?.id,
-            projectName: a.task?.projectName || a.task?.name || a.projectName || "Untitled Task",
-            workDate: a.completionDate || a.workDate || a.endDate,
-            completionDate: a.completionDate || a.workDate,
-            assignedBy: a.assignedBy,
-            status: a.status,
-          });
-        }
-      });
-
-      logoutEaTasks.forEach((a) => {
-        const id = a.assignmentId || a.id;
-        if (id && !eaTasksMap.has(String(id))) {
-          eaTasksMap.set(String(id), a);
-        }
-      });
-
-      const allEaTasks = Array.from(eaTasksMap.values()).filter(
-        (task) => !finalEaTaskStatuses.has(String(task.status || "").toUpperCase())
-      );
-
-      setTasks(allEaTasks);
-      setStatus(logoutStatus || { pendingMarketingReports: [], pendingSeo: [], pendingUploadsCount: 0 });
-    } catch (requestError) {
-      setError(errorMessage(requestError, "Unable to load pending obligations right now."));
-    } finally {
-      setLoading(false);
-    }
-  }, [role, user?.id]);
+    setDateFilter(value);
+  };
 
   useEffect(() => {
+    if (role !== "MANAGER" || !userId) return undefined;
+    let active = true;
+
+    const loadData = async () => {
+      try {
+        const [logoutStatus, assignedRes] = await Promise.all([
+          dateFilter ? getManagerPendingStatusForDate(dateFilter) : refreshManagerLogoutStatus(),
+          API.get(`/api/coordinator-assignments/assigned-to/${userId}`, {
+            params: { take: 1000, limit: 1000, pageSize: 1000, all: true },
+          }).catch(() => null),
+        ]);
+        if (!active) return;
+
+        const rawAssigned = assignedRes?.data?.data?.data || assignedRes?.data?.data || assignedRes?.data || [];
+        const assignedList = Array.isArray(rawAssigned) ? rawAssigned : [];
+        const logoutEaTasks = logoutStatus?.pendingEaTasks || [];
+
+        // Combine both sources, keying by ID so no duplicates
+        const eaTasksMap = new Map();
+
+        assignedList.forEach((a) => {
+          const id = a.id || a.assignmentId;
+          if (id) {
+            eaTasksMap.set(String(id), {
+              ...a,
+              assignmentId: id,
+              taskId: a.taskId || a.task?.id,
+              projectName: a.task?.projectName || a.task?.name || a.projectName || "Untitled Task",
+              workDate: a.completionDate || a.workDate || a.endDate,
+              completionDate: a.completionDate || a.workDate,
+              assignedBy: a.assignedBy,
+              status: a.status,
+            });
+          }
+        });
+
+        logoutEaTasks.forEach((a) => {
+          const id = a.assignmentId || a.id;
+          if (id && !eaTasksMap.has(String(id))) {
+            eaTasksMap.set(String(id), a);
+          }
+        });
+
+        const allEaTasks = Array.from(eaTasksMap.values()).filter(
+          (task) => !finalEaTaskStatuses.has(String(task.status || "").toUpperCase())
+        );
+
+        setTasks(allEaTasks);
+        setStatus(logoutStatus || { pendingMarketingReports: [], pendingSeo: [], pendingUploadsCount: 0 });
+      } catch (requestError) {
+        if (active) {
+          setError(errorMessage(requestError, "Unable to load pending obligations right now."));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
     loadData();
-  }, [loadData]);
+    return () => {
+      active = false;
+    };
+  }, [dateFilter, role, userId]);
 
   useEffect(() => {
     const handleManagerStatus = (event) => {
-      if (event.detail) setStatus(event.detail);
+      if (event.detail && !dateFilter) setStatus(event.detail);
     };
     window.addEventListener("manager-logout-status", handleManagerStatus);
     return () => window.removeEventListener("manager-logout-status", handleManagerStatus);
-  }, []);
+  }, [dateFilter]);
 
   const handleView = async (assignmentId) => {
     try {
@@ -270,7 +285,9 @@ export default function ManagerPendingPage() {
         reason,
         date: unableReasonDate,
       });
-      const refreshedStatus = await refreshManagerLogoutStatus();
+      const refreshedStatus = dateFilter
+        ? await getManagerPendingStatusForDate(dateFilter)
+        : await refreshManagerLogoutStatus();
       setStatus(refreshedStatus || status);
       setReasonTarget(null);
       setUnableReason("");
@@ -357,7 +374,7 @@ export default function ManagerPendingPage() {
               onChange={(e) => {
                 const val = e.target.value;
                 setPendingFilter(val);
-                if (val) setDateFilter("");
+                if (val) updateDateFilter("");
               }}
               aria-label="Pending quick filters"
               className="text-xs font-medium text-slate-700 outline-none bg-transparent cursor-pointer pr-1"
@@ -387,7 +404,7 @@ export default function ManagerPendingPage() {
               type="date"
               value={dateFilter}
               onChange={(e) => {
-                setDateFilter(e.target.value);
+                updateDateFilter(e.target.value);
                 if (e.target.value) setPendingFilter("");
               }}
               title="Filter by Specific Date"
@@ -396,7 +413,7 @@ export default function ManagerPendingPage() {
             {dateFilter && (
               <button
                 type="button"
-                onClick={() => setDateFilter("")}
+                onClick={() => updateDateFilter("")}
                 className="ml-1 text-slate-400 hover:text-rose-500 transition"
                 title="Clear date filter"
               >
@@ -529,7 +546,7 @@ export default function ManagerPendingPage() {
             type="button"
             onClick={() => {
               setPendingFilter("");
-              setDateFilter("");
+              updateDateFilter("");
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               !pendingFilter && !dateFilter
@@ -544,7 +561,7 @@ export default function ManagerPendingPage() {
             type="button"
             onClick={() => {
               setPendingFilter((prev) => (prev === "today" ? "" : "today"));
-              setDateFilter("");
+              updateDateFilter("");
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5 ${
               pendingFilter === "today"
@@ -573,7 +590,7 @@ export default function ManagerPendingPage() {
             type="button"
             onClick={() => {
               setPendingFilter((prev) => (prev === "last3days" ? "" : "last3days"));
-              setDateFilter("");
+              updateDateFilter("");
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5 ${
               pendingFilter === "last3days"
@@ -602,7 +619,7 @@ export default function ManagerPendingPage() {
             type="button"
             onClick={() => {
               setPendingFilter((prev) => (prev === "this_week" ? "" : "this_week"));
-              setDateFilter("");
+              updateDateFilter("");
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5 ${
               pendingFilter === "this_week"
@@ -631,7 +648,7 @@ export default function ManagerPendingPage() {
             type="button"
             onClick={() => {
               setPendingFilter((prev) => (prev === "this_month" ? "" : "this_month"));
-              setDateFilter("");
+              updateDateFilter("");
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5 ${
               pendingFilter === "this_month"
@@ -674,7 +691,7 @@ export default function ManagerPendingPage() {
               type="button"
               onClick={() => {
                 setPendingFilter("");
-                setDateFilter("");
+                updateDateFilter("");
               }}
               className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-md transition"
             >
@@ -721,7 +738,7 @@ export default function ManagerPendingPage() {
                     type="button"
                     onClick={() => {
                       setPendingFilter("");
-                      setDateFilter("");
+                      updateDateFilter("");
                     }}
                     className="mt-3 px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition"
                   >
