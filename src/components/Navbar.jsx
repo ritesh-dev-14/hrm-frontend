@@ -83,11 +83,19 @@ const NAV_CONFIG = [
   { id: "coordinator-task-progress", label: "Task Progress", icon: BarChart2, path: "/coordinator/task-progress", roles: ["COORDINATOR", "EA"] },
   { id: "sidebar-appeals", label: "Attendance Appeals", icon: ShieldCheck, path: "/sidebar-appeals", roles: ["ADMIN", "EA", "HR", "COORDINATOR"] },
   { id: "attendance", label: "Attendance", icon: CalendarDays, path: "/attendance", roles: ["EMPLOYEE", "MANAGER", "HR", "COORDINATOR", "EA", "QA"] },
-  { id: "employee-attendance", label: "Employee Attendance", icon: CalendarDays, path: "/hr/employees-attendance", roles: ["HR"] },
-  { id: "employee-leaves", label: "Employee Leaves", icon: FileText, path: "/hr/employees-leaves", roles: ["HR"] },
-  { id: "team", label: "Team", icon: Users, path: "/hr/team", roles: ["HR", "ADMIN", "EA", "COORDINATOR"] },
-  { id: "leave", label: "Leave", icon: FileText, path: "/leave", roles: ["HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
-  { id: "payslips", label: "Payslips", icon: CreditCard, path: "/payslips", roles: ["HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
+  {
+    id: "employee",
+    label: "Employee",
+    icon: Users,
+    roles: ["HR", "ADMIN", "EA", "COORDINATOR", "MANAGER", "EMPLOYEE", "QA"],
+    children: [
+      { id: "employee-attendance", label: "Employee Attendance", icon: CalendarDays, path: "/hr/employees-attendance", roles: ["HR"] },
+      { id: "employee-leaves", label: "Employee Leaves", icon: FileText, path: "/hr/employees-leaves", roles: ["HR"] },
+      { id: "team", label: "Team", icon: Users, path: "/hr/team", roles: ["HR", "ADMIN", "EA", "COORDINATOR"] },
+      { id: "leave", label: "Leave", icon: FileText, path: "/leave", roles: ["HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
+      { id: "payslips", label: "Payslips", icon: CreditCard, path: "/payslips", roles: ["HR", "MANAGER", "EMPLOYEE", "COORDINATOR", "EA", "QA"] },
+    ],
+  },
   { id: "uploads", label: "Uploads", icon: FolderOpen, path: "/uploads", roles: ["ADMIN", "HR", "MANAGER", "EMPLOYEE", "EA", "COORDINATOR"] },
   { id: "marketing", label: "Marketing Reports", icon: TrendingUp, path: "/marketing", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
   { id: "manager-incentives", label: "Manager Incentives", icon: TrendingUp, path: "/manager-incentives", roles: ["ADMIN", "HR", "COORDINATOR"] },
@@ -146,6 +154,11 @@ export default function ProfessionalSidebar({ children }) {
   const knownMetaAdsTaskIds = useRef(null);
   const [projectsOpen, setProjectsOpen] = useState(() =>
     ["/marketing-projects", "/social-media-projects", "/seo-projects", "/web-development-projects", "/projects"].some(
+      (path) => window.location.pathname.startsWith(path),
+    ),
+  );
+  const [employeeOpen, setEmployeeOpen] = useState(() =>
+    ["/hr/employees-attendance", "/hr/employees-leaves", "/hr/team", "/leave", "/payslips"].some(
       (path) => window.location.pathname.startsWith(path),
     ),
   );
@@ -663,23 +676,30 @@ export default function ProfessionalSidebar({ children }) {
           children: item.children.filter((child) => managerProjectChildIds.includes(child.id)),
         };
       }
+      if (item.id === "employee") {
+        return {
+          ...item,
+          children: item.children.filter((child) =>
+            child.roles.some((childRole) => userRoles.includes(childRole)),
+          ),
+        };
+      }
       return item;
     });
   }, [role, departmentName, user, userRoles, hasUserRole]);
 
   const activeId = useMemo(() => {
-    const sortedRoutes = [...allowedNav].sort((a, b) => b.path.length - a.path.length);
+    const sortedRoutes = allowedNav.filter((item) => item.path).sort((a, b) => b.path.length - a.path.length);
     const matched = sortedRoutes.find((item) => {
       if (item.path === "/dashboard") return location.pathname === "/dashboard";
       return location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
     });
     if (matched) return matched.id;
 
-    const projectItem = allowedNav.find((item) => item.id === "project");
-    const activeProject = projectItem?.children?.find(
+    const activeChild = allowedNav.flatMap((item) => item.children || []).find(
       (child) => location.pathname === child.path || location.pathname.startsWith(`${child.path}/`),
     );
-    if (activeProject) return activeProject.id;
+    if (activeChild) return activeChild.id;
 
     return null;
   }, [location.pathname, allowedNav]);
@@ -687,6 +707,9 @@ export default function ProfessionalSidebar({ children }) {
   const handleNavClick = (item) => {
     if (["marketing-projects", "social-media-projects", "seo-projects", "web-development-projects"].includes(item.id)) {
       setProjectsOpen(true);
+    }
+    if (["employee-attendance", "employee-leaves", "team", "leave", "payslips"].includes(item.id)) {
+      setEmployeeOpen(true);
     }
     navigate(item.path);
     setMobileOpen(false);
@@ -761,7 +784,8 @@ export default function ProfessionalSidebar({ children }) {
               !canReviewAttendanceAppeals
             ) return null;
 
-            const hasChildren = item.id === "project" && item.children?.length > 0;
+            const hasChildren = item.children?.length > 0;
+            const submenuOpen = item.id === "employee" ? employeeOpen : projectsOpen;
             const activeChild = hasChildren && item.children.some((child) => activeId === child.id);
             const active = activeId === item.id || activeChild;
 
@@ -788,7 +812,13 @@ export default function ProfessionalSidebar({ children }) {
                 <button
                   onClick={() => {
                     if (hasChildren && !isCollapsed) {
-                      setProjectsOpen((open) => !open);
+                      if (item.id === "employee") {
+                        setEmployeeOpen((open) => !open);
+                      } else {
+                        setProjectsOpen((open) => !open);
+                      }
+                    } else if (item.id === "employee" && hasChildren) {
+                      setCollapsed(false);
                     } else {
                       handleNavClick(item);
                     }
@@ -832,7 +862,7 @@ export default function ProfessionalSidebar({ children }) {
                         </span>
                       )}
                       {hasChildren && (
-                        <ChevronDown size={14} className={`text-slate-400 transition-transform duration-300 ${projectsOpen ? "rotate-180" : ""}`} />
+                        <ChevronDown size={14} className={`text-slate-400 transition-transform duration-300 ${submenuOpen ? "rotate-180" : ""}`} />
                       )}
                     </div>
                   )}
@@ -840,7 +870,7 @@ export default function ProfessionalSidebar({ children }) {
 
                 {/* ANIMATED NESTED MENU */}
                 <AnimatePresence>
-                  {hasChildren && !isCollapsed && projectsOpen && (
+                  {hasChildren && !isCollapsed && submenuOpen && (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: "auto", opacity: 1 }}
