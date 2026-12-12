@@ -109,17 +109,28 @@ const getMonthWeeks = (year, monthIndex) => {
   });
 };
 
+const getWeekIndexForDate = (weeks, date) =>
+  weeks.findIndex((week) => date.getDate() >= week.startDay && date.getDate() <= week.endDay);
+
 export default function ManagerWeeklyVoiceReport() {
   const location = useLocation();
-  const scheduledDate = location.state?.scheduledDate || "";
+  const scheduledDate = String(location.state?.scheduledDate || "").slice(0, 10);
   const dueDate = scheduledDate ? new Date(`${scheduledDate}T00:00:00`) : null;
   const hasValidScheduledDate = dueDate && !Number.isNaN(dueDate.getTime());
   const now = new Date();
-  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
+  const [selectedYear, setSelectedYear] = useState(
+    hasValidScheduledDate ? dueDate.getFullYear() : now.getFullYear(),
+  );
+  const [selectedMonth, setSelectedMonth] = useState(
+    hasValidScheduledDate ? dueDate.getMonth() : now.getMonth(),
+  );
   const [selectedWeekIndex, setSelectedWeekIndex] = useState(() => {
-    const weeks = getMonthWeeks(now.getFullYear(), now.getMonth());
-    const currIdx = weeks.findIndex((w) => w.isCurrent);
+    const initialYear = hasValidScheduledDate ? dueDate.getFullYear() : now.getFullYear();
+    const initialMonth = hasValidScheduledDate ? dueDate.getMonth() : now.getMonth();
+    const weeks = getMonthWeeks(initialYear, initialMonth);
+    const currIdx = hasValidScheduledDate
+      ? getWeekIndexForDate(weeks, dueDate)
+      : weeks.findIndex((w) => w.isCurrent);
     return currIdx !== -1 ? currIdx : 0;
   });
 
@@ -175,20 +186,29 @@ export default function ManagerWeeklyVoiceReport() {
     clientTitle: ""
   });
 
-  // Calculate weeks for current selected month
-  const calendarYear = hasValidScheduledDate ? dueDate.getFullYear() : selectedYear;
-  const calendarMonth = hasValidScheduledDate ? dueDate.getMonth() : selectedMonth;
+  // Calculate weeks for the selected month
+  const calendarYear = selectedYear;
+  const calendarMonth = selectedMonth;
   const monthWeeks = useMemo(() => {
     return getMonthWeeks(calendarYear, calendarMonth);
   }, [calendarYear, calendarMonth]);
   const scheduledWeekNumber = hasValidScheduledDate
     ? Math.floor((dueDate - new Date(calendarYear, 0, 1)) / (7 * 24 * 60 * 60 * 1000)) + 1
     : null;
-  const calendarWeekIndex = hasValidScheduledDate
-    ? Math.max(0, monthWeeks.findIndex((week) => week.weekNumber === scheduledWeekNumber))
-    : Math.min(selectedWeekIndex, monthWeeks.length - 1);
+  const calendarWeekIndex = Math.min(selectedWeekIndex, monthWeeks.length - 1);
+  const scheduledWeekIndex = hasValidScheduledDate
+    ? getWeekIndexForDate(monthWeeks, dueDate)
+    : -1;
+  const isScheduledWeekSelected = hasValidScheduledDate
+    && calendarYear === dueDate.getFullYear()
+    && calendarMonth === dueDate.getMonth()
+    && calendarWeekIndex === scheduledWeekIndex;
 
-  const activeWeek = monthWeeks[calendarWeekIndex] || monthWeeks[0] || { weekNumber: 1, label: "Week 1", dateRange: "" };
+  const selectedWeek = monthWeeks[calendarWeekIndex] || monthWeeks[0] || { weekNumber: 1, label: "Week 1", dateRange: "" };
+  const activeWeek = isScheduledWeekSelected
+    ? { ...selectedWeek, weekNumber: scheduledWeekNumber }
+    : selectedWeek;
+  const scheduledDateForSubmission = isScheduledWeekSelected ? scheduledDate : "";
 
   useEffect(() => {
     let active = true;
@@ -361,7 +381,7 @@ export default function ManagerWeeklyVoiceReport() {
     formData.append("weekNumber", weekNumber.toString());
     formData.append("year", year.toString());
     formData.append("reportType", mode);
-    if (scheduledDate) formData.append("scheduledDate", scheduledDate);
+    if (scheduledDateForSubmission) formData.append("scheduledDate", scheduledDateForSubmission);
 
     let clientPayload = {
       id: client.id,
@@ -450,7 +470,7 @@ export default function ManagerWeeklyVoiceReport() {
               client.projectName || client.clientName
             } (${activeWeek.label})!`
       );
-      if (scheduledDate) await refreshManagerLogoutStatus(true);
+      if (scheduledDateForSubmission) await refreshManagerLogoutStatus(true);
     } catch (error) {
       toast.error(
         error.response?.data?.message ||
@@ -637,7 +657,6 @@ export default function ManagerWeeklyVoiceReport() {
               <button
                 key={monthName}
                 type="button"
-                disabled={hasValidScheduledDate}
                 onClick={() => setSelectedMonth(idx)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                   isSelected
@@ -660,7 +679,6 @@ export default function ManagerWeeklyVoiceReport() {
         <div className="flex items-center gap-2 shrink-0 w-full lg:w-auto justify-end">
           <button
             type="button"
-            disabled={hasValidScheduledDate}
             onClick={handleJumpToCurrentWeek}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition cursor-pointer"
           >
@@ -671,7 +689,6 @@ export default function ManagerWeeklyVoiceReport() {
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
             <button
               type="button"
-              disabled={hasValidScheduledDate}
               onClick={() => setSelectedYear((y) => y - 1)}
               className="p-1 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer"
               title="Previous Year"
@@ -681,7 +698,6 @@ export default function ManagerWeeklyVoiceReport() {
             <span className="text-xs font-bold px-2 text-slate-800">{calendarYear}</span>
             <button
               type="button"
-              disabled={hasValidScheduledDate}
               onClick={() => setSelectedYear((y) => y + 1)}
               className="p-1 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer"
               title="Next Year"
@@ -706,12 +722,17 @@ export default function ManagerWeeklyVoiceReport() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
           {monthWeeks.map((week, idx) => {
             const isSelected = calendarWeekIndex === idx;
-            const stats = getWeekStats(week.weekNumber);
+            const weekNumberForStats = hasValidScheduledDate
+              && calendarYear === dueDate.getFullYear()
+              && calendarMonth === dueDate.getMonth()
+              && idx === scheduledWeekIndex
+              ? scheduledWeekNumber
+              : week.weekNumber;
+            const stats = getWeekStats(weekNumberForStats);
             return (
               <button
                 key={week.weekNumber}
                 type="button"
-                disabled={hasValidScheduledDate}
                 onClick={() => setSelectedWeekIndex(idx)}
                 className={`group flex flex-col justify-between p-4 rounded-2xl border text-left transition-all duration-200 cursor-pointer ${
                   isSelected
