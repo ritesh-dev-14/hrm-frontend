@@ -44,35 +44,46 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-const getWeekNumber = (date) => {
-  const startOfYear = new Date(date.getFullYear(), 0, 1);
-  const dayOfYear = Math.floor((date - startOfYear) / (24 * 60 * 60 * 1000));
-  return Math.floor(dayOfYear / 7) + 1;
+const getWeekPeriod = (date) => {
+  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const monday = new Date(utcDate);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const thursday = new Date(monday);
+  thursday.setUTCDate(thursday.getUTCDate() + 3);
+  const year = thursday.getUTCFullYear();
+  const firstMonday = new Date(Date.UTC(year, 0, 4));
+  firstMonday.setUTCDate(firstMonday.getUTCDate() - ((firstMonday.getUTCDay() + 6) % 7));
+  return {
+    year,
+    weekNumber: Math.floor((monday.getTime() - firstMonday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1,
+  };
 };
 
 const getMonthWeeks = (year, monthIndex) => {
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  const chunks = [
-    { startDay: 1, endDay: 7 },
-    { startDay: 8, endDay: 14 },
-    { startDay: 15, endDay: 21 },
-    { startDay: 22, endDay: 28 },
-  ];
-  if (daysInMonth > 28) {
-    chunks.push({ startDay: 29, endDay: daysInMonth });
+  const weeks = [];
+  for (let startDay = 1; startDay <= daysInMonth; startDay += 7) {
+    const endDay = Math.min(startDay + 6, daysInMonth);
+    const startDate = new Date(year, monthIndex, startDay);
+    const endDate = new Date(year, monthIndex, endDay, 23, 59, 59, 999);
+    const period = getWeekPeriod(startDate);
+    const dateLabel = (date) => `${date.getDate()} ${MONTH_NAMES[date.getMonth()].slice(0, 3)}`;
+    weeks.push({
+      index: weeks.length,
+      startDate,
+      endDate,
+      startDay,
+      endDay,
+      ...period,
+      label: `Week ${weeks.length + 1}`,
+      dateRange: `${dateLabel(startDate)}–${dateLabel(endDate)}`,
+    });
   }
-
-  return chunks.map((chunk, index) => {
-    const sampleDate = new Date(year, monthIndex, chunk.startDay);
-    return {
-      ...chunk,
-      index,
-      weekNumber: getWeekNumber(sampleDate),
-      label: `Week ${index + 1}`,
-      dateRange: `${chunk.startDay}–${chunk.endDay} ${MONTH_NAMES[monthIndex].slice(0, 3)}`,
-    };
-  });
+  return weeks;
 };
+
+const getCurrentWeekIndex = (weeks, date) =>
+  weeks.findIndex((week) => date >= week.startDate && date <= week.endDate);
 
 const getReportClients = (clients) => {
   if (Array.isArray(clients)) return clients;
@@ -131,9 +142,7 @@ export default function AdminClientConversationPage() {
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [selectedWeekIndex, setSelectedWeekIndex] = useState(() => {
     const monthWeeks = getMonthWeeks(now.getFullYear(), now.getMonth());
-    const weekIndex = monthWeeks.findIndex(
-      (week) => now.getDate() >= week.startDay && now.getDate() <= week.endDay,
-    );
+    const weekIndex = getCurrentWeekIndex(monthWeeks, now);
     return weekIndex === -1 ? 0 : weekIndex;
   });
 
@@ -183,7 +192,8 @@ export default function AdminClientConversationPage() {
   );
   const selectedWeek = monthWeeks[selectedWeekIndex] || monthWeeks[0];
   const selectedWeekNumber = selectedWeek?.weekNumber;
-  const weeklyReportKey = `${department}-${selectedYear}-${selectedMonth}-${selectedWeekNumber}-${refreshKey}`;
+  const selectedWeekYear = selectedWeek?.year || selectedYear;
+  const weeklyReportKey = `${department}-${selectedWeekYear}-${selectedMonth}-${selectedWeekNumber}-${refreshKey}`;
   const weeklyReportLoading = Boolean(
     department && !loadingProjects && weeklyReportLoadedKey !== weeklyReportKey,
   );
@@ -220,7 +230,7 @@ export default function AdminClientConversationPage() {
       params: {
         department: REPORT_DEPARTMENT[item.value],
         weekNumber: selectedWeekNumber,
-        year: selectedYear,
+        year: selectedWeekYear,
       },
     })))
       .then((responses) => {
@@ -283,7 +293,7 @@ export default function AdminClientConversationPage() {
     return () => {
       active = false;
     };
-  }, [department, departmentProjects, loadingProjects, refreshKey, selectedWeekNumber, selectedYear, weeklyReportKey]);
+  }, [department, departmentProjects, loadingProjects, refreshKey, selectedWeekNumber, selectedWeekYear, weeklyReportKey]);
 
   useEffect(() => {
     if (!department || loadingProjects || !departmentProjects.length) return undefined;
@@ -498,7 +508,7 @@ export default function AdminClientConversationPage() {
                       <div>
                         <h3 className="font-black text-slate-900">Weekly voice report status</h3>
                         <p className="text-xs text-slate-500">
-                          {selectedWeek?.label} ({selectedWeek?.dateRange}), {selectedYear} · Active assigned projects
+                          {selectedWeek?.label} ({selectedWeek?.dateRange}), {selectedWeekYear} · Active assigned projects
                         </p>
                       </div>
                     </div>
@@ -596,10 +606,13 @@ export default function AdminClientConversationPage() {
                     const conversation = conversations[project.id];
                     const projectError = conversationErrors[project.id];
                     const hasConversation = Object.hasOwn(conversations, project.id);
-                    const voiceReports = (conversation?.voiceReports || []).filter(
-                      (report) => Number(report.year) === selectedYear
-                        && Number(report.weekNumber) === selectedWeekNumber,
-                    );
+                    const voiceReports = (conversation?.voiceReports || []).filter((report) => {
+                      const reportPeriod = report.scheduledDate
+                        ? getWeekPeriod(new Date(`${String(report.scheduledDate).slice(0, 10)}T00:00:00`))
+                        : { year: report.year, weekNumber: report.weekNumber };
+                      return Number(reportPeriod.year) === selectedWeekYear
+                        && Number(reportPeriod.weekNumber) === selectedWeekNumber;
+                    });
                     const pendingItems = conversation?.pendingItems || [];
                     return (
                       <article

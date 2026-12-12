@@ -74,43 +74,49 @@ const getDepartmentCategory = (client) => {
 };
 
 const getMonthWeeks = (year, monthIndex) => {
-  const startOfYear = new Date(year, 0, 1);
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-
-  const getWeekNum = (day) => {
-    const date = new Date(year, monthIndex, day);
-    const diffDays = Math.floor((date - startOfYear) / (24 * 60 * 60 * 1000));
-    return Math.floor(diffDays / 7) + 1;
-  };
-
-  const chunks = [
-    { weekIndex: 0, label: "Week 1", startDay: 1, endDay: 7 },
-    { weekIndex: 1, label: "Week 2", startDay: 8, endDay: 14 },
-    { weekIndex: 2, label: "Week 3", startDay: 15, endDay: 21 },
-    { weekIndex: 3, label: "Week 4", startDay: 22, endDay: 28 },
-  ];
-  if (daysInMonth > 28) {
-    chunks.push({ weekIndex: 4, label: "Week 5", startDay: 29, endDay: daysInMonth });
-  }
-
   const now = new Date();
-  const isCurrentMonth = now.getFullYear() === year && now.getMonth() === monthIndex;
-  const currentDay = now.getDate();
+  const weeks = [];
+  for (let startDay = 1; startDay <= daysInMonth; startDay += 7) {
+    const endDay = Math.min(startDay + 6, daysInMonth);
+    const startDate = new Date(year, monthIndex, startDay);
+    const endDate = new Date(year, monthIndex, endDay, 23, 59, 59, 999);
+    const weekYear = year;
+    const yearStart = new Date(year, 0, 1);
+    const weekNumber = Math.floor((startDate - yearStart) / (7 * 24 * 60 * 60 * 1000)) + 1;
+    const dateLabel = (date) => `${date.getDate()} ${MONTH_NAMES[date.getMonth()].slice(0, 3)}`;
 
-  return chunks.map((c) => {
-    const weekNumber = getWeekNum(c.startDay);
-    const isCurrent = isCurrentMonth && currentDay >= c.startDay && currentDay <= c.endDay;
-    return {
-      ...c,
+    weeks.push({
+      weekIndex: weeks.length,
+      label: `Week ${weeks.length + 1}`,
       weekNumber,
-      isCurrent,
-      dateRange: `${c.startDay} - ${c.endDay} ${MONTH_NAMES[monthIndex].slice(0, 3)}`,
-    };
-  });
+      year: weekYear,
+      startDay,
+      endDay,
+      startDate,
+      endDate,
+      isCurrent: now >= startDate && now <= endDate,
+      dateRange: `${dateLabel(startDate)} - ${dateLabel(endDate)}`,
+    });
+  }
+  return weeks;
+};
+
+const getWeeklyPeriod = (date) => {
+  const yearStart = new Date(date.getFullYear(), 0, 1);
+  const periodStart = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    Math.floor((date.getDate() - 1) / 7) * 7 + 1,
+  );
+  return {
+    year: date.getFullYear(),
+    weekNumber: Math.floor((periodStart - yearStart) / (7 * 24 * 60 * 60 * 1000)) + 1,
+  };
 };
 
 const getWeekIndexForDate = (weeks, date) =>
-  weeks.findIndex((week) => date.getDate() >= week.startDay && date.getDate() <= week.endDay);
+  weeks.findIndex((week) => date >= week.startDate && date <= week.endDate);
 
 export default function ManagerWeeklyVoiceReport() {
   const location = useLocation();
@@ -192,9 +198,6 @@ export default function ManagerWeeklyVoiceReport() {
   const monthWeeks = useMemo(() => {
     return getMonthWeeks(calendarYear, calendarMonth);
   }, [calendarYear, calendarMonth]);
-  const scheduledWeekNumber = hasValidScheduledDate
-    ? Math.floor((dueDate - new Date(calendarYear, 0, 1)) / (7 * 24 * 60 * 60 * 1000)) + 1
-    : null;
   const calendarWeekIndex = Math.min(selectedWeekIndex, monthWeeks.length - 1);
   const scheduledWeekIndex = hasValidScheduledDate
     ? getWeekIndexForDate(monthWeeks, dueDate)
@@ -202,12 +205,12 @@ export default function ManagerWeeklyVoiceReport() {
   const isScheduledWeekSelected = hasValidScheduledDate
     && calendarYear === dueDate.getFullYear()
     && calendarMonth === dueDate.getMonth()
-    && calendarWeekIndex === scheduledWeekIndex;
+    && calendarWeekIndex === scheduledWeekIndex
+    && monthWeeks[calendarWeekIndex]?.year === monthWeeks[scheduledWeekIndex]?.year
+    && monthWeeks[calendarWeekIndex]?.weekNumber === monthWeeks[scheduledWeekIndex]?.weekNumber;
 
   const selectedWeek = monthWeeks[calendarWeekIndex] || monthWeeks[0] || { weekNumber: 1, label: "Week 1", dateRange: "" };
-  const activeWeek = isScheduledWeekSelected
-    ? { ...selectedWeek, weekNumber: scheduledWeekNumber }
-    : selectedWeek;
+  const activeWeek = selectedWeek;
   const scheduledDateForSubmission = isScheduledWeekSelected ? scheduledDate : "";
 
   useEffect(() => {
@@ -215,17 +218,18 @@ export default function ManagerWeeklyVoiceReport() {
     const fetchActiveClientsAndSubmissions = async () => {
       try {
         setLoading(true);
-        const [clientsRes, reportsRes] = await Promise.all([
+        const [clientsRes, ...reportResponses] = await Promise.all([
           API.get("/api/weekly-voice-reports/active-clients"),
-          API.get("/api/weekly-voice-reports/my-reports", {
-            params: { year: calendarYear },
-          }).catch(() => ({ data: { data: [] } })),
+          ...[calendarYear - 1, calendarYear, calendarYear + 1].map((year) =>
+            API.get("/api/weekly-voice-reports/my-reports", { params: { year } })
+              .catch(() => ({ data: { data: [] } })),
+          ),
         ]);
 
         const clients = clientsRes.data?.data || [];
         if (active) {
           setActiveClients(clients);
-          setAllReports(reportsRes.data?.data || []);
+          setAllReports(reportResponses.flatMap((response) => response.data?.data || []));
         }
       } catch (error) {
         if (active) toast.error("Failed to load active clients and reports");
@@ -244,8 +248,11 @@ export default function ManagerWeeklyVoiceReport() {
   const reportsByWeek = useMemo(() => {
     const map = {};
     allReports.forEach((report) => {
-      const w = report.weekNumber;
-      if (!map[w]) map[w] = {};
+      const reportPeriod = report.scheduledDate
+        ? getWeeklyPeriod(new Date(`${String(report.scheduledDate).slice(0, 10)}T00:00:00`))
+        : { year: report.year, weekNumber: report.weekNumber };
+      const key = `${reportPeriod.year}:${reportPeriod.weekNumber}`;
+      if (!map[key]) map[key] = {};
       const clientList = Array.isArray(report.clients)
         ? report.clients
         : typeof report.clients === "string"
@@ -253,8 +260,8 @@ export default function ManagerWeeklyVoiceReport() {
         : [];
 
       clientList.forEach((c) => {
-        if (c?.id && !map[w][c.id]) {
-          map[w][c.id] = {
+        if (c?.id && !map[key][c.id]) {
+          map[key][c.id] = {
             reportId: report.id,
             reportType:
               report.reportType ||
@@ -290,7 +297,7 @@ export default function ManagerWeeklyVoiceReport() {
   }, [allReports]);
 
   // Submitted details for the selected active week
-  const submittedDetails = reportsByWeek[activeWeek.weekNumber] || {};
+  const submittedDetails = reportsByWeek[`${activeWeek.year}:${activeWeek.weekNumber}`] || {};
   const submittedClients = useMemo(() => new Set(Object.keys(submittedDetails)), [submittedDetails]);
 
   const handleModeChange = (clientId, mode) => {
@@ -372,7 +379,7 @@ export default function ManagerWeeklyVoiceReport() {
   const handleSubmitSingle = async (client) => {
     const mode = clientModes[client.id] || "VOICE";
     const weekNumber = activeWeek.weekNumber;
-    const year = calendarYear;
+    const year = activeWeek.year;
     const deptCategory = getDepartmentCategory(client);
     const department = deptCategory;
 
@@ -525,7 +532,7 @@ export default function ManagerWeeklyVoiceReport() {
   };
 
   const getWeekStats = (weekNum) => {
-    const weekMap = reportsByWeek[weekNum] || {};
+    const weekMap = reportsByWeek[`${weekNum.year}:${weekNum.weekNumber}`] || {};
     const completed = activeClients.filter((c) => {
       const details = weekMap[c.id];
       return details && details.qaStatus !== "REJECTED";
@@ -722,13 +729,7 @@ export default function ManagerWeeklyVoiceReport() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
           {monthWeeks.map((week, idx) => {
             const isSelected = calendarWeekIndex === idx;
-            const weekNumberForStats = hasValidScheduledDate
-              && calendarYear === dueDate.getFullYear()
-              && calendarMonth === dueDate.getMonth()
-              && idx === scheduledWeekIndex
-              ? scheduledWeekNumber
-              : week.weekNumber;
-            const stats = getWeekStats(weekNumberForStats);
+            const stats = getWeekStats(week);
             return (
               <button
                 key={week.weekNumber}
