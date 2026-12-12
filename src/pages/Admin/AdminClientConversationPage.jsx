@@ -109,6 +109,7 @@ export default function AdminClientConversationPage() {
   const [conversations, setConversations] = useState({});
   const [conversationErrors, setConversationErrors] = useState({});
   const [weeklyReportSummary, setWeeklyReportSummary] = useState([]);
+  const [weeklyReportFilter, setWeeklyReportFilter] = useState("all");
   const [weeklyReportLoadedKey, setWeeklyReportLoadedKey] = useState("");
   const [weeklyReportError, setWeeklyReportError] = useState("");
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -146,6 +147,24 @@ export default function AdminClientConversationPage() {
   const loadingConversation = departmentProjects.some((project) =>
     !Object.hasOwn(conversations, project.id) && !conversationErrors[project.id],
   );
+  const visibleWeeklyReportSummary = useMemo(
+    () => weeklyReportSummary.filter((manager) => {
+      const submittedCount = manager.expectedCount - manager.missingProjects.length;
+      if (weeklyReportFilter === "filled") return submittedCount > 0;
+      if (weeklyReportFilter === "missing") return manager.missingProjects.length > 0;
+      return true;
+    }),
+    [weeklyReportFilter, weeklyReportSummary],
+  );
+  const totalExpectedReports = weeklyReportSummary.reduce(
+    (count, manager) => count + manager.expectedCount,
+    0,
+  );
+  const totalMissingReports = weeklyReportSummary.reduce(
+    (count, manager) => count + manager.missingProjects.length,
+    0,
+  );
+  const totalSubmittedReports = totalExpectedReports - totalMissingReports;
   const monthWeeks = useMemo(
     () => getMonthWeeks(selectedYear, selectedMonth),
     [selectedYear, selectedMonth],
@@ -472,9 +491,21 @@ export default function AdminClientConversationPage() {
                       </div>
                     </div>
                     {!weeklyReportLoading && !weeklyReportError && weeklyReportSummary.length > 0 && (
-                      <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600">
-                        {weeklyReportSummary.reduce((count, manager) => count + manager.missingProjects.length, 0)} reports missing
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label="Filter managers by report status"
+                          value={weeklyReportFilter}
+                          onChange={(event) => setWeeklyReportFilter(event.target.value)}
+                          className="rounded-full border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+                        >
+                          <option value="all">All managers</option>
+                          <option value="filled">With filled reports</option>
+                          <option value="missing">With not-filled reports</option>
+                        </select>
+                        <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-600">
+                          {totalSubmittedReports} filled · {totalMissingReports} not filled
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -491,10 +522,15 @@ export default function AdminClientConversationPage() {
                     <p className="rounded-xl border border-dashed border-amber-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
                       No active managers are assigned to projects in {department === "all" ? "these departments" : "this department"}.
                     </p>
+                  ) : visibleWeeklyReportSummary.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-amber-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                      No managers match this report status filter.
+                    </p>
                   ) : (
                     <div className="grid gap-3 md:grid-cols-2">
-                      {weeklyReportSummary.map((manager) => {
+                      {visibleWeeklyReportSummary.map((manager) => {
                         const missingCount = manager.missingProjects.length;
+                        const submittedCount = manager.expectedCount - missingCount;
                         return (
                           <article
                             key={manager.id}
@@ -509,13 +545,18 @@ export default function AdminClientConversationPage() {
                                 <UserRound size={17} className={missingCount ? "text-amber-700" : "text-emerald-700"} />
                                 <p className="truncate text-sm font-bold text-slate-900">{manager.name}</p>
                               </div>
-                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-black ${
-                                missingCount
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-emerald-100 text-emerald-800"
-                              }`}>
-                                {missingCount} missing / {manager.expectedCount}
-                              </span>
+                              <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800">
+                                  {submittedCount} filled
+                                </span>
+                                <span className={`rounded-full px-2.5 py-1 text-xs font-black ${
+                                  missingCount
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}>
+                                  {missingCount} not filled
+                                </span>
+                              </div>
                             </div>
                             {missingCount ? (
                               <p className="mt-2 text-xs leading-5 text-slate-600">
