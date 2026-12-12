@@ -112,7 +112,6 @@ const getMonthWeeks = (year, monthIndex) => {
 export default function ManagerWeeklyVoiceReport() {
   const location = useLocation();
   const scheduledDate = location.state?.scheduledDate || "";
-  const scheduledProjectId = location.state?.projectId || "";
   const dueDate = scheduledDate ? new Date(`${scheduledDate}T00:00:00`) : null;
   const hasValidScheduledDate = dueDate && !Number.isNaN(dueDate.getTime());
   const now = new Date();
@@ -532,13 +531,10 @@ export default function ManagerWeeklyVoiceReport() {
   };
 
   const filteredClients = useMemo(() => {
-    const scheduledClients = scheduledProjectId
-      ? activeClients.filter((client) => String(client.id) === String(scheduledProjectId))
-      : activeClients;
     const departmentClients =
       selectedDeptTab === "ALL"
-        ? scheduledClients
-        : scheduledClients.filter((c) => getDepartmentCategory(c) === selectedDeptTab);
+        ? activeClients
+        : activeClients.filter((c) => getDepartmentCategory(c) === selectedDeptTab);
 
     if (submissionFilter === "SUBMITTED") {
       return departmentClients.filter((c) => Boolean(submittedDetails[c.id]));
@@ -547,7 +543,7 @@ export default function ManagerWeeklyVoiceReport() {
       return departmentClients.filter((c) => !submittedDetails[c.id]);
     }
     return departmentClients;
-  }, [activeClients, selectedDeptTab, submissionFilter, submittedDetails, scheduledProjectId]);
+  }, [activeClients, selectedDeptTab, submissionFilter, submittedDetails]);
 
   const currentTabStats = getDeptStats(selectedDeptTab);
   const allSubmittedCurrentTab =
