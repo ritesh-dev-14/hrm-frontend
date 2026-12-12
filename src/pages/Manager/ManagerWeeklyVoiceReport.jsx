@@ -355,7 +355,7 @@ export default function ManagerWeeklyVoiceReport() {
     const weekNumber = activeWeek.weekNumber;
     const year = calendarYear;
     const deptCategory = getDepartmentCategory(client);
-    const department = client.department?.name || deptCategory;
+    const department = deptCategory;
 
     const formData = new FormData();
     formData.append("department", department);
