@@ -31,6 +31,31 @@ const dateKey = (date) => [
   String(date.getDate()).padStart(2, "0"),
 ].join("-");
 
+const getWeeklyPeriod = (value) => {
+  const date = String(value || "").slice(0, 10);
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return null;
+
+  const periodStart = new Date(year, month - 1, Math.floor((day - 1) / 7) * 7 + 1);
+  const yearStart = new Date(year, 0, 1);
+  return {
+    year,
+    weekNumber: Math.floor((periodStart - yearStart) / (7 * 24 * 60 * 60 * 1000)) + 1,
+  };
+};
+
+const reportClients = (clients) => {
+  if (Array.isArray(clients)) return clients;
+  if (typeof clients !== "string") return [];
+  try {
+    const parsed = JSON.parse(clients);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (parseError) {
+    console.error("Unable to parse clients in weekly voice report:", parseError);
+    return [];
+  }
+};
+
 const formatDate = (value) =>
   new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -129,13 +154,63 @@ const WeeklyVoiceCalendarPage = () => {
       setLoading(true);
       setError("");
       try {
-        const response = await API.get("/api/weekly-voice-reports/calendar", {
-          params: {
-            from: dateKey(new Date(year, monthIndex, 1)),
-            to: dateKey(new Date(year, monthIndex + 1, 0)),
-          },
+        const [calendarResponse, reportsResponse] = await Promise.all([
+          API.get("/api/weekly-voice-reports/calendar", {
+            params: {
+              from: dateKey(new Date(year, monthIndex, 1)),
+              to: dateKey(new Date(year, monthIndex + 1, 0)),
+            },
+          }),
+          canManageCalendar
+            ? API.get("/api/weekly-voice-reports", { params: { year } })
+            : Promise.resolve({ data: { data: [] } }),
+        ]);
+        const reports = reportsResponse.data?.data || [];
+        const calendarEntries = (calendarResponse.data?.data || []).map((entry) => {
+          const period = getWeeklyPeriod(entry.date);
+          if (!period) return entry;
+
+          const assignedManagerIds = new Set(
+            (entry.project.assignments || []).map((assignment) => assignment.manager?.id).filter(Boolean),
+          );
+          const reportsById = new Map(
+            (entry.reports || []).map((report) => [report.id, report]),
+          );
+
+          reports.forEach((report) => {
+            const reportPeriod = report.scheduledDate
+              ? getWeeklyPeriod(report.scheduledDate)
+              : { year: report.year, weekNumber: report.weekNumber };
+            const managerId = report.managerId || report.manager?.id;
+            if (
+              !reportPeriod
+              || reportPeriod.year !== period.year
+              || reportPeriod.weekNumber !== period.weekNumber
+              || !assignedManagerIds.has(managerId)
+            ) {
+              return;
+            }
+
+            const client = reportClients(report.clients)
+              .find((item) => String(item?.id) === String(entry.projectId));
+            if (!client) return;
+
+            reportsById.set(report.id, {
+              ...report,
+              reason: client.reason || (
+                report.reportType === "UNABLE_TO_SUBMIT" ? report.status : null
+              ),
+            });
+          });
+
+          return {
+            ...entry,
+            year: period.year,
+            weekNumber: period.weekNumber,
+            reports: [...reportsById.values()],
+          };
         });
-        if (active) setEntries(response.data?.data || []);
+        if (active) setEntries(calendarEntries);
       } catch (requestError) {
         if (active) setError(requestError.response?.data?.message || "Could not load the weekly voice calendar.");
       } finally {
@@ -146,7 +221,7 @@ const WeeklyVoiceCalendarPage = () => {
     return () => {
       active = false;
     };
-  }, [year, monthIndex]);
+  }, [year, monthIndex, canManageCalendar]);
 
   useEffect(() => {
     if (!canManageCalendar) return undefined;
@@ -583,13 +658,14 @@ const WeeklyVoiceCalendarPage = () => {
                     const assignedManagers = entry.project.assignments?.length || 0;
                     const allManagersSubmitted = entryIsComplete(entry);
                     const managerReport = entry.reports[0];
+                  const entryPeriod = getWeeklyPeriod(entry.date);
                     return (
                       <article key={entry.id} className="rounded-2xl border border-slate-200 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <h4 className="font-bold text-slate-800">{entry.project.projectName}</h4>
                             <p className="mt-1 text-xs text-slate-400">
-                              {entry.project.department?.name} · Week {entry.weekNumber}, {entry.year}
+                              {entry.project.department?.name} · Week {entryPeriod?.weekNumber || entry.weekNumber}, {entryPeriod?.year || entry.year}
                             </p>
                             <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
                               <UserRound size={13} />

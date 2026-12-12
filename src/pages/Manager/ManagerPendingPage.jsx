@@ -84,6 +84,24 @@ const categoryStyles = {
 
 const itemDate = (item) => item.dueDate || item.completionDate || item.workDate || item.date || item.reportDate;
 
+const getWeeklyObligationPeriod = (item) => {
+  const rawDate = item.date || item.workDate;
+  if (!rawDate) return { weekNumber: item.weekNumber, year: item.year };
+
+  const dateKey = typeof rawDate === "string"
+    ? rawDate.slice(0, 10)
+    : new Date(rawDate).toISOString().slice(0, 10);
+  const [year, month, day] = dateKey.split("-").map(Number);
+  if (!year || !month || !day) return { weekNumber: item.weekNumber, year: item.year };
+
+  const periodStart = new Date(year, month - 1, Math.floor((day - 1) / 7) * 7 + 1);
+  const yearStart = new Date(year, 0, 1);
+  return {
+    weekNumber: Math.floor((periodStart - yearStart) / (7 * 24 * 60 * 60 * 1000)) + 1,
+    year,
+  };
+};
+
 const matchesDateFilter = (item, pendingFilter, dateFilter) => {
   if (!pendingFilter && !dateFilter) return true;
 
@@ -755,6 +773,9 @@ export default function ManagerPendingPage() {
                   const isSeoReport = activeCategory === "seo";
                   const isVoiceReport = activeCategory === "voiceReports" || activeCategory.startsWith("voice");
                   const submitted = itemStatus(item) === "SUBMITTED";
+                  const voiceObligationPeriod = isVoiceReport
+                    ? getWeeklyObligationPeriod(item)
+                    : null;
                   return (
                     <div
                       key={id}
@@ -781,7 +802,7 @@ export default function ManagerPendingPage() {
                         <p className="mt-1 text-xs text-slate-500">
                           Status: <span className="font-semibold text-amber-600">{itemStatus(item)}</span> ·{" "}
                           {isVoiceReport
-                            ? `Obligation: Week ${item.weekNumber || "—"} (${item.year || new Date().getFullYear()})`
+                            ? `Obligation: Week ${voiceObligationPeriod.weekNumber || "—"} (${voiceObligationPeriod.year || new Date().getFullYear()})`
                             : `Work date: ${itemDate(item) ? new Date(itemDate(item)).toLocaleDateString() : "—"}`}
                         </p>
                       </div>
