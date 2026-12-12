@@ -63,7 +63,7 @@ const getMonthWeeks = (year, monthIndex) => {
   }
 
   return chunks.map((chunk, index) => {
-    const sampleDate = new Date(year, monthIndex, Math.min(chunk.startDay + 3, daysInMonth));
+    const sampleDate = new Date(year, monthIndex, chunk.startDay);
     return {
       ...chunk,
       index,
