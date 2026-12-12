@@ -187,7 +187,7 @@ export default function ManagerPendingPage() {
     const loadData = async () => {
       try {
         const [logoutStatus, assignedRes] = await Promise.all([
-          dateFilter ? getManagerPendingStatusForDate(dateFilter) : refreshManagerLogoutStatus(),
+          dateFilter ? getManagerPendingStatusForDate(dateFilter) : refreshManagerLogoutStatus(true),
           API.get(`/api/coordinator-assignments/assigned-to/${userId}`, {
             params: { take: 1000, limit: 1000, pageSize: 1000, all: true },
           }).catch(() => null),

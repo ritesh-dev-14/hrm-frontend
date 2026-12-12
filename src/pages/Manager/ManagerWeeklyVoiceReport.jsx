@@ -477,7 +477,7 @@ export default function ManagerWeeklyVoiceReport() {
               client.projectName || client.clientName
             } (${activeWeek.label})!`
       );
-      if (scheduledDateForSubmission) await refreshManagerLogoutStatus(true);
+      await refreshManagerLogoutStatus(true);
     } catch (error) {
       toast.error(
         error.response?.data?.message ||
