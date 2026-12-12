@@ -86,6 +86,18 @@ const getReportClients = (clients) => {
   }
 };
 
+const getReportScreenshots = (screenshots) => {
+  if (Array.isArray(screenshots)) return screenshots.filter((url) => typeof url === "string");
+  if (typeof screenshots !== "string") return [];
+  try {
+    const parsed = JSON.parse(screenshots);
+    return Array.isArray(parsed) ? parsed.filter((url) => typeof url === "string") : [];
+  } catch (parseError) {
+    console.error("Unable to parse screenshots in weekly report:", parseError);
+    return [];
+  }
+};
+
 async function fetchAllProjects() {
   const first = await API.get("/api/projects", { params: { limit: 100, page: 1 } });
   const firstProjects = first.data?.data || [];
@@ -608,7 +620,7 @@ export default function AdminClientConversationPage() {
                           {!projectError && (
                             <div className="flex gap-2">
                               <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
-                                {voiceReports.length} recordings
+                                {voiceReports.length} reports
                               </span>
                               <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
                                 {pendingItems.length} follow-ups
@@ -631,7 +643,7 @@ export default function AdminClientConversationPage() {
                             <section>
                               <h4 className="mb-3 flex items-center gap-2 font-bold text-slate-800">
                                 <Volume2 size={18} className="text-sky-600" />
-                                Weekly voice recordings
+                                Weekly reports
                               </h4>
                               {voiceReports.length ? (
                                 <div className="space-y-3">
@@ -640,23 +652,57 @@ export default function AdminClientConversationPage() {
                                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                         <span className="inline-flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700">
                                           <CalendarDays size={14} className="text-sky-600" />
-                                          Week {report.weekNumber}, {report.year}
+                                          Week {report.weekNumber}, {report.year} · {report.reportType?.replaceAll("_", " ") || "VOICE"}
                                         </span>
                                         <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                                           <UserRound size={14} />
                                           {report.manager?.name || "Manager"}
                                         </span>
                                       </div>
-                                      <audio controls preload="none" src={report.audioUrl} className="w-full">
-                                        Your browser does not support audio playback.
-                                      </audio>
+                                      {(Array.isArray(report.audioUrls) && report.audioUrls.length
+                                        ? report.audioUrls
+                                        : report.audioUrl ? [report.audioUrl] : []
+                                      ).map((audioUrl, index) => (
+                                        <audio
+                                          key={`${report.id}-audio-${index}`}
+                                          controls
+                                          preload="none"
+                                          src={audioUrl}
+                                          className="mb-2 w-full"
+                                        >
+                                          Your browser does not support audio playback.
+                                        </audio>
+                                      ))}
+                                      {getReportScreenshots(report.screenshots).map((url, index) => (
+                                        <a
+                                          key={`${report.id}-screenshot-${index}`}
+                                          href={url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="mr-2 inline-flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                                        >
+                                          <ExternalLink size={12} />
+                                          Screenshot {index + 1}
+                                        </a>
+                                      ))}
+                                      {report.reason && (
+                                        <p className="mt-2 whitespace-pre-wrap break-words rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                          <span className="font-bold">Manager’s reason: </span>
+                                          {report.reason}
+                                        </p>
+                                      )}
+                                      {report.qaStatus === "REJECTED" && (
+                                        <p className="mt-2 text-xs font-semibold text-rose-700">
+                                          Needs revision{report.qaFeedback ? `: ${report.qaFeedback}` : ""}
+                                        </p>
+                                      )}
                                       <p className="mt-2 text-xs text-slate-400">Submitted {formatDate(report.submittedAt)}</p>
                                     </div>
                                   ))}
                                 </div>
                               ) : (
                                 <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                                  No voice recordings found for this project.
+                                  No weekly reports found for this project.
                                 </p>
                               )}
                             </section>
