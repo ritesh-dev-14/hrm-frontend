@@ -12,6 +12,7 @@ import {
   PlusCircle,
   PlayCircle,
   PauseCircle,
+  Download,
 } from "lucide-react";
 import { toast } from "react-toastify";
 
@@ -59,6 +60,31 @@ const isSocialMediaProject = (project) => {
   return SOCIAL_MEDIA_KEYWORDS.some((kw) => deptName.includes(kw));
 };
 
+const getProjectsFromResponse = (response) =>
+  response?.data?.data?.data || response?.data?.data || [];
+
+const getPaginationFromResponse = (response) =>
+  response?.data?.pagination || response?.data?.data?.pagination || {};
+
+async function fetchAllSocialMediaProjects(params = {}) {
+  const firstResponse = await API.get("/api/projects", {
+    params: { ...params, department: "Social Media", limit: 100, page: 1 },
+  });
+  const firstProjects = getProjectsFromResponse(firstResponse);
+  const totalPages = Number(getPaginationFromResponse(firstResponse).totalPages) || 1;
+  const remainingResponses = await Promise.all(
+    Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+      API.get("/api/projects", {
+        params: { ...params, department: "Social Media", limit: 100, page: index + 2 },
+      }),
+    ),
+  );
+  return [
+    ...firstProjects,
+    ...remainingResponses.flatMap(getProjectsFromResponse),
+  ];
+}
+
 const SocialMediaProjectsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [allProjects, setAllProjects] = useState([]);
@@ -67,6 +93,10 @@ const SocialMediaProjectsPage = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activationFilter, setActivationFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
+  const [managerFilter, setManagerFilter] = useState("all");
+  const [availableManagers, setAvailableManagers] = useState([]);
+  const [isLoadingManagers, setIsLoadingManagers] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [currentPage, setCurrentPage] = useState(() => {
     const page = Number(searchParams.get("page"));
     return Number.isSafeInteger(page) && page > 0 ? page : 1;
@@ -146,6 +176,9 @@ const SocialMediaProjectsPage = () => {
       if (priorityFilter !== "all") {
         params.append("clientPriority", priorityFilter);
       }
+      if (managerFilter !== "all") {
+        params.append("managerId", managerFilter);
+      }
       if (debouncedSearch) {
         params.append("search", debouncedSearch);
       }
@@ -169,7 +202,119 @@ const SocialMediaProjectsPage = () => {
 
   useEffect(() => {
     loadData();
-  }, [currentPage, debouncedSearch, activationFilter, priorityFilter]);
+  }, [currentPage, debouncedSearch, activationFilter, priorityFilter, managerFilter]);
+
+  useEffect(() => {
+    let active = true;
+    fetchAllSocialMediaProjects()
+      .then((projects) => {
+        const managers = new Map();
+        projects.forEach((project) => {
+          (project.assignments || []).forEach((assignment) => {
+            const manager = assignment.manager;
+            if (manager?.id) managers.set(String(manager.id), manager);
+          });
+        });
+        if (active) {
+          setAvailableManagers(
+            [...managers.values()].sort((left, right) =>
+              String(left.name || "").localeCompare(String(right.name || "")),
+            ),
+          );
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load social media project managers:", error);
+        if (active) toast.error("Unable to load Social Media project managers.");
+      })
+      .finally(() => {
+        if (active) setIsLoadingManagers(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedManager = availableManagers.find(
+    (manager) => String(manager.id) === managerFilter,
+  );
+
+  const exportManagerProjects = async () => {
+    if (!selectedManager) return;
+
+    setIsExporting(true);
+    try {
+      const params = { managerId: managerFilter };
+      if (activationFilter !== "all") params.activation = activationFilter;
+      if (priorityFilter !== "all") params.clientPriority = priorityFilter;
+      if (debouncedSearch) params.search = debouncedSearch;
+
+      const projects = await fetchAllSocialMediaProjects(params);
+      const rows = projects
+        .filter((project) =>
+          (project.assignments || []).some(
+            (assignment) => String(assignment.manager?.id) === managerFilter,
+          ),
+        )
+        .map((project) => [
+          selectedManager.name || "",
+          selectedManager.employeeId || "",
+          project.projectName || "",
+          project.clientName || "",
+          project.department?.name || "Social Media",
+          project.status || "",
+          project.status === "PAUSED" ? "Deactivated" : "Activated",
+          project.clientPriority || "",
+          project.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : "",
+          project.endDate ? new Date(project.endDate).toISOString().slice(0, 10) : "",
+        ]);
+
+      if (rows.length === 0) {
+        toast.info("No Social Media projects found for this manager and filter.");
+        return;
+      }
+
+      const escapeCsvCell = (value) => {
+        const text = String(value ?? "");
+        const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return `"${safeText.replace(/"/g, '""')}"`;
+      };
+      const headers = [
+        "Manager",
+        "Employee ID",
+        "Project",
+        "Client",
+        "Department",
+        "Status",
+        "Activation",
+        "Priority",
+        "Start Date",
+        "End Date",
+      ];
+      const csv = [
+        headers.map(escapeCsvCell).join(","),
+        ...rows.map((row) => row.map(escapeCsvCell).join(",")),
+      ].join("\r\n");
+      const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const managerFileName = String(selectedManager.name || "manager")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      link.href = url;
+      link.download = `social-media-projects-${managerFileName}-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${rows.length} project${rows.length === 1 ? "" : "s"} for ${selectedManager.name}.`);
+    } catch (error) {
+      console.error("Failed to export manager's Social Media projects:", error);
+      toast.error(error?.response?.data?.message || "Unable to export manager projects.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -318,6 +463,35 @@ const SocialMediaProjectsPage = () => {
                 ))}
               </select>
             </label>
+            <label className="flex flex-col gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Manager
+              <select
+                aria-label="Filter projects by manager"
+                value={managerFilter}
+                onChange={(event) => {
+                  setManagerFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                disabled={isLoadingManagers}
+                className="h-10 min-w-44 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-slate-700 outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 disabled:cursor-wait disabled:opacity-60"
+              >
+                <option value="all">{isLoadingManagers ? "Loading managers..." : "All managers"}</option>
+                {availableManagers.map((manager) => (
+                  <option key={manager.id} value={manager.id}>
+                    {manager.name || "Manager"}{manager.employeeId ? ` (${manager.employeeId})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={exportManagerProjects}
+              disabled={!selectedManager || isExporting}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 text-xs font-bold text-cyan-700 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              {isExporting ? "Exporting..." : "Download manager CSV"}
+            </button>
           </div>
         </motion.div>
 
@@ -333,7 +507,7 @@ const SocialMediaProjectsPage = () => {
               No Social Media Projects Found
             </h3>
             <p className="text-sm font-medium text-slate-500 max-w-sm">
-              {searchQuery || activationFilter !== "all" || priorityFilter !== "all"
+              {searchQuery || activationFilter !== "all" || priorityFilter !== "all" || managerFilter !== "all"
                 ? "No projects match your search. Try a different keyword."
                 : "There are no projects assigned to the Social Media Department yet."}
             </p>
