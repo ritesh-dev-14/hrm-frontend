@@ -111,25 +111,39 @@ const ShootManagementPage = () => {
   useEffect(() => {
     if (!selectedWorkspaceId) return undefined;
     let cancelled = false;
+    let latestRequest = 0;
 
     const loadUploadFeed = async () => {
+      const requestId = ++latestRequest;
       try {
         setUploadFeedLoading(true);
         setUploadFeedError("");
         const response = await API.get(`/api/shoot-workspaces/${selectedWorkspaceId}/upload-feed`);
-        if (!cancelled && response?.data?.success) setUploadFeed(response.data.data || null);
+        if (!cancelled && requestId === latestRequest && response?.data?.success) {
+          setUploadFeed(response.data.data || null);
+        }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && requestId === latestRequest) {
           setUploadFeed(null);
           setUploadFeedError(err?.response?.data?.message || "Could not load upload details.");
         }
       } finally {
-        if (!cancelled) setUploadFeedLoading(false);
+        if (!cancelled && requestId === latestRequest) setUploadFeedLoading(false);
       }
     };
 
+    const refreshVisibleUploadFeed = () => {
+      if (document.visibilityState === "visible") loadUploadFeed();
+    };
+
     loadUploadFeed();
-    return () => { cancelled = true; };
+    window.addEventListener("focus", refreshVisibleUploadFeed);
+    document.addEventListener("visibilitychange", refreshVisibleUploadFeed);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refreshVisibleUploadFeed);
+      document.removeEventListener("visibilitychange", refreshVisibleUploadFeed);
+    };
   }, [selectedWorkspaceId]);
 
   const workspaceSummaries = Array.isArray(summary.workspaceSummaries) ? summary.workspaceSummaries : [];

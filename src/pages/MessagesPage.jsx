@@ -20,6 +20,21 @@ const formatShootDate = (date) => {
   });
 };
 
+const renderMessageBody = (messageBody) =>
+  messageBody.split(/(https?:\/\/[^\s]+)/gi).map((part, index) =>
+    /^https?:\/\//i.test(part) ? (
+      <a
+        key={`${part}-${index}`}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="break-all text-indigo-600 underline"
+      >
+        {part}
+      </a>
+    ) : part
+  );
+
 const buildProjectSpecificMessage = (message) => {
   const parameters = message.templateParameters || [];
   const departments = (message.departmentNames || []).map((name) => name.toLowerCase());
@@ -46,12 +61,26 @@ const buildProjectSpecificMessage = (message) => {
   }
 
   if (hasSeo) {
+    const seoReports = message.seoReports?.length
+      ? message.seoReports
+      : [{
+        projectName: parameters[5] || "Not available",
+        keywords: parameters[6] ? parameters[6].split(", ") : [],
+        rankingNo: parameters[7] || null,
+        checkDate: null,
+        hasReport: true,
+        sheetUrl: null,
+      }];
     reportSections.push([
-      `🌐 SEO REPORT : ${parameters[4] || ""}`,
-      "",
-      `Project: ${parameters[5] || "Not available"}`,
-      `Keywords: ${parameters[6] || "Not available"}`,
-      `Ranking: #${parameters[7] || "N/A"}`,
+      ...seoReports.flatMap((report, index) => [
+        ...(index ? [""] : []),
+        `🌐 SEO REPORT : ${report.checkDate ? formatShootDate(report.checkDate) : parameters[4] || ""}`,
+        "",
+        `Project: ${report.hasReport ? report.projectName : `${report.projectName} (no report submitted)`}`,
+        `Keywords: ${report.hasReport && report.keywords?.length ? report.keywords.join(", ") : "Not reported"}`,
+        `Ranking: ${report.hasReport && report.rankingNo != null ? `#${report.rankingNo}` : "N/A"}`,
+        `Sheet link: ${report.hasReport && report.sheetUrl ? report.sheetUrl : "Not available"}`,
+      ]),
       "",
       "📌 PENDING FROM YOUR SIDE",
       (pendingItemsByDepartment.seo || []).join("\n") || "• None",
@@ -298,7 +327,7 @@ export default function MessagesPage() {
                         )}
                       </button>
                     </div>
-                    <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 font-sans text-sm leading-6 text-slate-700">{message.messageBody}</pre>
+                    <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 font-sans text-sm leading-6 text-slate-700">{renderMessageBody(message.messageBody)}</pre>
                   </div>
                 </div>
               </article>
