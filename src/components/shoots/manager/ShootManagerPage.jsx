@@ -238,7 +238,7 @@ const ShootManagerPage = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {filteredWorkspaces.map((shoot) => {
-                    const pendingCount = shoot.pendingSubmissionsCount ?? (shoot.tasks || []).reduce((acc, t) => acc + ((t.subtasks || t.subTasks || []).filter(st => st.status === 'SUBMITTED' || st.status === 'UNABLE_TO_SUBMIT').length), 0);
+                    const pendingCount = shoot.pendingSubmissionsCount ?? (shoot.tasks || []).reduce((acc, t) => acc + ((t.subtasks || t.subTasks || []).filter(st => st.status === 'SUBMITTED').length), 0);
 
                     return (
                       <motion.tr 

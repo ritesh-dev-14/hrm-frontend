@@ -1035,9 +1035,7 @@ export default function ShootWorkspaceDetails() {
                         const pendingCount =
                           task.pendingSubmissionsCount ??
                           (task.subtasks || []).filter(
-                            (st) =>
-                              st.status === "SUBMITTED" ||
-                              st.status === "UNABLE_TO_SUBMIT",
+                            (st) => st.status === "SUBMITTED",
                           ).length;
 
                         return (
