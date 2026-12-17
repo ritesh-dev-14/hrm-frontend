@@ -81,8 +81,6 @@ const NAV_CONFIG = [
   { id: "editor", label: "Creative and Editors", icon: Keyboard, path: "/editor", roles: ["MANAGER"], managerDepartments: ["social media"] },
   { id: "editor-workload", label: "Editor Workload", icon: Keyboard, path: "/editor-workload", roles: ["ADMIN", "HR", "MANAGER", "COORDINATOR", "EA"] },
   { id: "weekly-voice-report", label: "Weekly Voice Report", icon: Mic, path: "/manager/weekly-voice-report", roles: ["MANAGER"] },
-  { id: "admin-weekly-voice-reports", label: "Voice Reports", icon: Mic, path: "/admin/weekly-voice-reports", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
-  { id: "qa-meta-ads-reports", label: "QA Reports", icon: ShieldCheck, path: "/qa/weekly-reports", roles: ["QA", "ADMIN", "EA", "HR", "COORDINATOR"] },
   { id: "pending-approvals", label: "Pending Approvals", icon: ClipboardList, path: "/pending-approvals", roles: ["ADMIN", "HR", "MANAGER", "COORDINATOR", "EA"] },
   { id: "tasks-emp", label: "Tasks", icon: BriefcaseBusiness, path: "/projects", roles: ["EMPLOYEE"] },
   { id: "daily-reports", label: "Daily Reports", icon: FileText, path: "/employee-daily-reports", roles: ["EMPLOYEE"] },
@@ -105,14 +103,16 @@ const NAV_CONFIG = [
     ],
   },
   { id: "uploads", label: "Uploads", icon: FolderOpen, path: "/uploads", roles: ["ADMIN", "HR", "MANAGER", "EMPLOYEE", "EA", "COORDINATOR"] },
-  { id: "marketing", label: "Marketing Reports", icon: TrendingUp, path: "/marketing", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
   { id: "manager-incentives", label: "Manager Incentives", icon: TrendingUp, path: "/manager-incentives", roles: ["ADMIN", "HR", "COORDINATOR"] },
   {
     id: "reports-group",
     label: "Reports",
     icon: BarChart2,
-    roles: ["ADMIN", "HR", "EA", "COORDINATOR"],
+    roles: ["ADMIN", "HR", "EA", "COORDINATOR", "QA"],
     children: [
+      { id: "qa-meta-ads-reports", label: "QA Reports", icon: ShieldCheck, path: "/qa/weekly-reports", roles: ["QA", "ADMIN", "EA", "HR", "COORDINATOR"] },
+      { id: "marketing", label: "Marketing Reports", icon: TrendingUp, path: "/marketing", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
+      { id: "admin-weekly-voice-reports", label: "Voice Reports", icon: Mic, path: "/admin/weekly-voice-reports", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
       { id: "daily-reports-admin", label: "Daily Reports", icon: Megaphone, path: "/daily-reports", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
       { id: "department-reports", label: "Department Reports", icon: BarChart2, path: "/department-reports", roles: ["HR", "EA"] },
       { id: "data", label: "Data", icon: Database, path: "/data", roles: ["HR", "EA"] },
@@ -184,7 +184,15 @@ export default function ProfessionalSidebar({ children }) {
     ),
   );
   const [reportsOpen, setReportsOpen] = useState(() =>
-    ["/daily-reports", "/department-reports", "/data", "/reports/overview"].some(
+    [
+      "/qa/weekly-reports",
+      "/marketing",
+      "/admin/weekly-voice-reports",
+      "/daily-reports",
+      "/department-reports",
+      "/data",
+      "/reports/overview",
+    ].some(
       (path) => window.location.pathname.startsWith(path),
     ),
   );
@@ -740,7 +748,15 @@ export default function ProfessionalSidebar({ children }) {
     if (["seo-calendar", "meta-ads-calendar", "weekly-voice-calendar"].includes(item.id)) {
       setCalendarOpen(true);
     }
-    if (["daily-reports-admin", "department-reports", "data", "reports-overview"].includes(item.id)) {
+    if ([
+      "qa-meta-ads-reports",
+      "marketing",
+      "admin-weekly-voice-reports",
+      "daily-reports-admin",
+      "department-reports",
+      "data",
+      "reports-overview",
+    ].includes(item.id)) {
       setReportsOpen(true);
     }
     navigate(item.path);
@@ -839,7 +855,6 @@ export default function ProfessionalSidebar({ children }) {
             }
             if (["shoots", "my-shoot-tasks"].includes(item.id)) badgeCount = unreadCounts.shoots;
             if (item.id === "editor") badgeCount = unreadCounts.creative + unreadCounts.editor;
-            if (item.id === "marketing") badgeCount = marketingReportsCount;
             if (item.id === "pending-manager") badgeCount = managerPendingCount;
             if (item.id === "ea-overdue-tasks") badgeCount = eaOverdueTaskCount;
             if (item.id === "pending-employee") badgeCount = employeeLogoutStatus.pendingTasks?.length || 0;
@@ -933,6 +948,7 @@ export default function ProfessionalSidebar({ children }) {
                           if (child.id === "marketing-projects") {
                             childBadgeCount += (unreadCounts.metaAds || 0);
                           }
+                          if (child.id === "marketing") childBadgeCount = marketingReportsCount;
                           return (
                             <button
                               key={child.id}
