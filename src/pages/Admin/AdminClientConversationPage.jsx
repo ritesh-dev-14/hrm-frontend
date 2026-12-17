@@ -45,17 +45,13 @@ const MONTH_NAMES = [
 ];
 
 const getWeekPeriod = (date) => {
-  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const monday = new Date(utcDate);
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  const thursday = new Date(monday);
-  thursday.setUTCDate(thursday.getUTCDate() + 3);
-  const year = thursday.getUTCFullYear();
-  const firstMonday = new Date(Date.UTC(year, 0, 4));
-  firstMonday.setUTCDate(firstMonday.getUTCDate() - ((firstMonday.getUTCDay() + 6) % 7));
+  const year = date.getFullYear();
+  const periodStartDay = Math.floor((date.getDate() - 1) / 7) * 7 + 1;
+  const periodStart = Date.UTC(year, date.getMonth(), periodStartDay);
+  const yearStart = Date.UTC(year, 0, 1);
   return {
     year,
-    weekNumber: Math.floor((monday.getTime() - firstMonday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1,
+    weekNumber: Math.floor((periodStart - yearStart) / (7 * 24 * 60 * 60 * 1000)) + 1,
   };
 };
 
