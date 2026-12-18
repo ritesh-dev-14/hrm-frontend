@@ -110,12 +110,16 @@ const getReportScreenshots = (screenshots) => {
 };
 
 async function fetchAllProjects() {
-  const first = await API.get("/api/projects", { params: { limit: 100, page: 1 } });
+  const first = await API.get("/api/projects", {
+    params: { limit: 100, page: 1, activation: "active" },
+  });
   const firstProjects = first.data?.data || [];
   const pages = Number(first.data?.pagination?.totalPages) || 1;
   const rest = await Promise.all(
     Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
-      API.get("/api/projects", { params: { limit: 100, page: index + 2 } }),
+      API.get("/api/projects", {
+        params: { limit: 100, page: index + 2, activation: "active" },
+      }),
     ),
   );
   return [
