@@ -383,6 +383,7 @@ export default function AdminControlTower({
         "Post Links": (day.contentUploadLinks || [])
           .filter((link) => String(link || "").trim())
           .join(", "),
+        "Rejection Reason": day.uploadRejectReason || "",
       })),
     );
 
@@ -1615,6 +1616,7 @@ export default function AdminControlTower({
                         <th className="px-4 py-3 font-bold text-xs uppercase">Content Type</th>
                         <th className="px-4 py-3 font-bold text-xs uppercase">Upload Status</th>
                         <th className="px-4 py-3 font-bold text-xs uppercase">Submitted Links</th>
+                        <th className="px-4 py-3 font-bold text-xs uppercase">Reason</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1690,12 +1692,21 @@ export default function AdminControlTower({
                                 <span className="text-xs text-slate-400">No links submitted</span>
                               )}
                             </td>
+                            <td className="px-4 py-3 max-w-xs">
+                              {day.uploadRejectReason ? (
+                                <p className="whitespace-pre-wrap text-xs font-medium text-rose-700">
+                                  {day.uploadRejectReason}
+                                </p>
+                              ) : (
+                                <span className="text-xs text-slate-400">-</span>
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
                       {(!selectedSocialSheet.days || selectedSocialSheet.days.length === 0) && (
                         <tr>
-                          <td colSpan="6" className="px-4 py-8 text-center text-slate-500">
+                          <td colSpan="7" className="px-4 py-8 text-center text-slate-500">
                             No planned days in this calendar yet.
                           </td>
                         </tr>
