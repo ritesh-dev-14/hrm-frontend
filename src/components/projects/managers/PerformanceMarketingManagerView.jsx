@@ -700,7 +700,7 @@ export default function PerformanceMarketingManagerView({
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
               {[
                 { icon: BarChart3, label: "Total Reports", value: reports.length, color: "text-indigo-600", bg: "bg-indigo-50" },
-                { icon: DollarSign, label: "Total Spend", value: fmtCur(totalSpend), color: "text-pink-600", bg: "bg-pink-50" },
+                { icon: DollarSign, label: "Total Spend", value: fmtCur(totalSpend), color: "text-pink-600", bg: "bg-pink-50", alert: true },
                 { icon: Eye, label: "Total Reach", value: fmt(totalReach), color: "text-cyan-600", bg: "bg-cyan-50" },
                 { icon: Users, label: "Total Leads", value: fmt(totalLeads), color: "text-emerald-600", bg: "bg-emerald-50" },
                 {
