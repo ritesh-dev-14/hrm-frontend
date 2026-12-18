@@ -66,6 +66,7 @@ export default function PerformanceMarketingManagerView({
   const [project, setProject] = useState(initialProject);
   const [reports, setReports] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
+  const [monthlyBudget, setMonthlyBudget] = useState(null);
   const [loading, setLoading] = useState(!initialProject);
   const [submitting, setSubmitting] = useState(false);
   const [campaignCount, setCampaignCount] = useState("1");
@@ -107,23 +108,45 @@ export default function PerformanceMarketingManagerView({
     if (!projectId) return;
     if (!initialProject) setLoading(true);
     try {
-      const [reportsResult, campaignsResult] = await Promise.all([
+      const currentDate = getLocalDateString();
+      const [year, month] = currentDate.split("-").map(Number);
+      const roles = [user?.role, ...(Array.isArray(user?.roles) ? user.roles : [])]
+        .filter(Boolean)
+        .map((role) => String(role).toUpperCase());
+      const canViewMonthlyBudget = roles.some((role) =>
+        ["MANAGER", "ADMIN", "HR"].includes(role),
+      );
+      const budgetRequest = canViewMonthlyBudget
+        ? API.get("/api/marketing-reports/monthly-plans", {
+            params: { year, month },
+          })
+        : Promise.resolve(null);
+      const [reportsResult, campaignsResult, budgetResult] = await Promise.all([
         campaignId
           ? API.get(`/api/campaigns/${campaignId}/reports`)
           : API.get(`/api/marketing-reports?projectId=${projectId}`),
         API.get(`/api/projects/${projectId}/campaigns`),
+        budgetRequest,
       ]);
       const reportData = Array.isArray(reportsResult.data)
         ? reportsResult.data
         : reportsResult.data?.data || [];
       setReports(reportData);
       setCampaigns(campaignsResult.data?.data || []);
+      const monthlyPlan = (budgetResult?.data?.data || []).find(
+        (plan) => String(plan.projectId) === String(projectId),
+      );
+      setMonthlyBudget(
+        monthlyPlan?.amount != null && Number.isFinite(Number(monthlyPlan.amount))
+          ? Number(monthlyPlan.amount)
+          : null,
+      );
     } catch {
       showToast("error", "Failed to load marketing details.");
     } finally {
       setLoading(false);
     }
-  }, [campaignId, initialProject, projectId]);
+  }, [campaignId, initialProject, projectId, user?.role, user?.roles]);
 
   useEffect(() => {
     loadData();
@@ -327,6 +350,23 @@ export default function PerformanceMarketingManagerView({
   const totalSpend = reports.reduce((s, r) => s + (r.todayAmountSpend || 0), 0);
   const totalReach = reports.reduce((s, r) => s + (r.todayReachObtained || 0), 0);
   const totalLeads = reports.reduce((s, r) => s + (r.leadObtained || 0), 0);
+  const currentDate = getLocalDateString();
+  const [currentYear, currentMonth, currentDay] = currentDate.split("-").map(Number);
+  const currentMonthKey = currentDate.slice(0, 7);
+  const currentMonthSpend = reports.reduce((spend, report) => {
+    if (!report.date) return spend;
+    const reportDate = new Date(report.date);
+    if (Number.isNaN(reportDate.getTime())) return spend;
+    return getLocalDateString(reportDate).slice(0, 7) === currentMonthKey
+      ? spend + (Number(report.todayAmountSpend) || 0)
+      : spend;
+  }, 0);
+  const daysInCurrentMonth = new Date(currentYear, currentMonth, 0).getDate();
+  const daysLeftThisMonth = Math.max(0, daysInCurrentMonth - currentDay + 1);
+  const budgetLeft = monthlyBudget == null ? null : monthlyBudget - currentMonthSpend;
+  const dailySpendNeeded = budgetLeft != null && budgetLeft > 0 && daysLeftThisMonth > 0
+    ? budgetLeft / daysLeftThisMonth
+    : null;
   const activeCampaign = campaigns.find(
     (campaign) => String(campaign.id) === String(campaignId),
   );
@@ -663,13 +703,44 @@ export default function PerformanceMarketingManagerView({
                 { icon: DollarSign, label: "Total Spend", value: fmtCur(totalSpend), color: "text-pink-600", bg: "bg-pink-50" },
                 { icon: Eye, label: "Total Reach", value: fmt(totalReach), color: "text-cyan-600", bg: "bg-cyan-50" },
                 { icon: Users, label: "Total Leads", value: fmt(totalLeads), color: "text-emerald-600", bg: "bg-emerald-50" },
+                {
+                  icon: DollarSign,
+                  label: "Budget This Month",
+                  value: monthlyBudget == null ? "Not set" : fmtCur(monthlyBudget),
+                  detail: `Spent this month: ${fmtCur(currentMonthSpend)}`,
+                  alert: true,
+                },
+                {
+                  icon: DollarSign,
+                  label: "Budget Left",
+                  value: budgetLeft == null ? "—" : fmtCur(Math.max(0, budgetLeft)),
+                  detail: budgetLeft == null
+                    ? "Monthly budget not set"
+                    : budgetLeft < 0
+                      ? `Over budget by ${fmtCur(Math.abs(budgetLeft))}`
+                      : dailySpendNeeded == null
+                        ? "Monthly budget reached"
+                        : `Average ${fmtCur(dailySpendNeeded)} per day to use the balance`,
+                  alert: true,
+                },
+                {
+                  icon: Calendar,
+                  label: "Days Left This Month",
+                  value: `${daysLeftThisMonth} ${daysLeftThisMonth === 1 ? "day" : "days"}`,
+                  detail: "Including today",
+                  alert: true,
+                },
               ].map((s) => (
-                <div key={s.label} className="bg-slate-50 border border-slate-100 rounded-2xl p-5">
-                  <div className={`w-10 h-10 rounded-xl ${s.bg} flex items-center justify-center mb-3`}>
-                    <s.icon size={18} className={s.color} />
+                <div
+                  key={s.label}
+                  className={`${s.alert ? "animate-pulse border-red-200 bg-red-50" : "border-slate-100 bg-slate-50"} border rounded-2xl p-5`}
+                >
+                  <div className={`w-10 h-10 rounded-xl ${s.alert ? "bg-red-100" : s.bg} flex items-center justify-center mb-3`}>
+                    <s.icon size={18} className={s.alert ? "text-red-600" : s.color} />
                   </div>
                   <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">{s.label}</p>
                   <p className="text-slate-900 text-lg font-black">{s.value}</p>
+                  {s.detail && <p className="mt-1 text-xs font-medium text-red-700">{s.detail}</p>}
                 </div>
               ))}
             </div>
