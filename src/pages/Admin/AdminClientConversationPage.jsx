@@ -29,6 +29,10 @@ const matchesDepartment = (project, category) => {
   return name.includes("seo");
 };
 
+const isActiveVoiceProject = (project) =>
+  String(project?.status || "").toUpperCase() !== "PAUSED" &&
+  (project?.isRunning === true || project?.isRunning === "true" || project?.status === "ONGOING");
+
 const formatDate = (value) => value
   ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
   : "Date unavailable";
@@ -117,7 +121,10 @@ async function fetchAllProjects() {
   return [
     ...firstProjects,
     ...rest.flatMap((response) => response.data?.data || []),
-  ].filter((project) => DEPARTMENTS.some((department) => matchesDepartment(project, department.value)));
+  ].filter((project) =>
+    isActiveVoiceProject(project) &&
+    DEPARTMENTS.some((department) => matchesDepartment(project, department.value)),
+  );
 }
 
 export default function AdminClientConversationPage() {
@@ -247,7 +254,7 @@ export default function AdminClientConversationPage() {
 
         const managers = new Map();
         departmentProjects
-          .filter((project) => project.isRunning === true || project.status === "ONGOING")
+          .filter(isActiveVoiceProject)
           .forEach((project) => {
             (project.assignments || []).forEach((assignment) => {
               const manager = assignment.manager;

@@ -104,7 +104,8 @@ const AdminAdsMarketingReportsModal = ({ projects, onClose, initialProjectId = n
 
   const runningProjects = useMemo(
     () => projects.filter((project) =>
-      project.isRunning === true
+      String(project.status || "").toUpperCase() !== "PAUSED"
+      && (project.isRunning === true || project.isRunning === "true")
       && (!submissionDate || submittedProjectIds.includes(String(project.id || project._id))),
     ),
     [projects, submissionDate, submittedProjectIds],

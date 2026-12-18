@@ -245,7 +245,8 @@ const WeeklyVoiceCalendarPage = () => {
           ...pages.flatMap((response) => response.data?.data || []),
         ].filter((project) =>
           departmentCategory(project.department?.name)
-          && (project.isRunning === true || project.status === "ONGOING"),
+          && String(project.status || "").toUpperCase() !== "PAUSED"
+          && (project.isRunning === true || project.isRunning === "true" || project.status === "ONGOING"),
         );
         if (active) setProjects(allProjects);
       } catch (requestError) {
