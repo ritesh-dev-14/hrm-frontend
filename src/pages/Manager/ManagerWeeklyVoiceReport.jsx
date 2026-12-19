@@ -73,6 +73,12 @@ const getDepartmentCategory = (client) => {
   return "Marketing"; // Meta Ads / Marketing
 };
 
+const isThreeGpRecording = (file) =>
+  file.type === "video/3gpp" || /\.3gp$/i.test(file.name);
+
+const isVideoRecording = (file) =>
+  file.type === "video/mp4" || isThreeGpRecording(file) || /\.mp4$/i.test(file.name);
+
 const getMonthWeeks = (year, monthIndex) => {
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const now = new Date();
@@ -314,8 +320,7 @@ export default function ManagerWeeklyVoiceReport() {
     if (!fileList || fileList.length === 0) return;
 
     const newFiles = Array.from(fileList).filter((file) => {
-      const isMp4 = file.type === "video/mp4" || /\.mp4$/i.test(file.name);
-      const isSupportedRecording = file.type.startsWith("audio/") || isMp4;
+      const isSupportedRecording = file.type.startsWith("audio/") || isVideoRecording(file);
       if (!isSupportedRecording) {
         toast.warn(`Skipped unsupported file: ${file.name}`);
         return false;
@@ -1248,11 +1253,11 @@ export default function ManagerWeeklyVoiceReport() {
                                     Upload Recording
                                   </span>
                                   <span className="text-xs text-gray-400 mt-1">
-                                    MP3, M4A, WAV, AAC, MP4
+                                    MP3, M4A, WAV, AAC, MP4, 3GP
                                   </span>
                                   <input
                                     type="file"
-                                    accept="audio/*,video/mp4,.mp4"
+                                    accept="audio/*,video/mp4,video/3gpp,.mp4,.3gp"
                                     multiple
                                     className="hidden"
                                     onChange={(e) =>
@@ -1270,7 +1275,7 @@ export default function ManagerWeeklyVoiceReport() {
                                       <Plus className="w-3 h-3" /> Add More
                                       <input
                                         type="file"
-                                        accept="audio/*,video/mp4,.mp4"
+                                        accept="audio/*,video/mp4,video/3gpp,.mp4,.3gp"
                                         multiple
                                         className="hidden"
                                         onChange={(e) => handleAudioSelect(client.id, e.target.files)}
@@ -1294,7 +1299,7 @@ export default function ManagerWeeklyVoiceReport() {
                                       <p className="text-[10px] text-gray-500 mb-2">
                                         {(audioFile.size / (1024 * 1024)).toFixed(2)} MB
                                       </p>
-                                      {audioFile.type === "video/mp4" || /\.mp4$/i.test(audioFile.name) ? (
+                                      {isVideoRecording(audioFile) ? (
                                         <video controls src={URL.createObjectURL(audioFile)} className="w-full max-h-48 rounded-lg" />
                                       ) : (
                                         <audio controls src={URL.createObjectURL(audioFile)} className="w-full h-8" />
