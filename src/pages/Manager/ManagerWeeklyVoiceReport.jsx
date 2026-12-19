@@ -260,7 +260,11 @@ export default function ManagerWeeklyVoiceReport() {
         : [];
 
       clientList.forEach((c) => {
-        if (c?.id && !map[key][c.id]) {
+        const isOwnReport = report.isOwnReport === true;
+        if (
+          c?.id &&
+          (!map[key][c.id] || (isOwnReport && !map[key][c.id].isOwnReport))
+        ) {
           map[key][c.id] = {
             reportId: report.id,
             reportType:
@@ -288,7 +292,8 @@ export default function ManagerWeeklyVoiceReport() {
             qaStatus: report.qaStatus || "PENDING",
             qaFeedback: report.qaFeedback || null,
             createdAt: report.createdAt,
-            updatedAt: report.updatedAt
+            updatedAt: report.updatedAt,
+            isOwnReport
           };
         }
       });
@@ -445,7 +450,7 @@ export default function ManagerWeeklyVoiceReport() {
       if (reportData) {
         setAllReports((prev) => {
           const filtered = prev.filter((r) => r.id !== reportData.id);
-          return [reportData, ...filtered];
+          return [{ ...reportData, isOwnReport: true }, ...filtered];
         });
       }
 
@@ -938,7 +943,9 @@ export default function ManagerWeeklyVoiceReport() {
                 const isSubmitted = submittedClients.has(client.id);
                 const submittedInfo = submittedDetails[client.id];
                 const needsRevision = submittedInfo?.qaStatus === "REJECTED";
-                const isEditing = editingClients[client.id] || needsRevision;
+                const isEditing =
+                  submittedInfo?.isOwnReport &&
+                  (editingClients[client.id] || needsRevision);
                 const isUnableToSubmit =
                   submittedInfo?.reportType === "UNABLE_TO_SUBMIT" ||
                   submittedInfo?.status === "Unable to Submit";
@@ -1112,18 +1119,20 @@ export default function ManagerWeeklyVoiceReport() {
                                 : "Pending QA Review"}
                             </span>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingClients((prev) => ({
-                                  ...prev,
-                                  [client.id]: true
-                                }))
-                              }
-                              className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <RefreshCw className="w-3 h-3" /> Update
-                            </button>
+                            {submittedInfo?.isOwnReport && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingClients((prev) => ({
+                                    ...prev,
+                                    [client.id]: true
+                                  }))
+                                }
+                                className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3" /> Update
+                              </button>
+                            )}
                           </div>
                         </div>
                       ) : (
