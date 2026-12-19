@@ -56,6 +56,19 @@ import AdminSeoProjectsModal from "../../components/admin/AdminSeoProjectsModal"
 const isDeactivatedProject = (project) =>
   String(project?.status || "").toUpperCase() === "PAUSED";
 
+const toCalendarDateKey = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+const formatWeeklyVoiceScheduleDate = (value) => {
+  const date = new Date(`${String(value || "").slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 export default function AdminHomePage() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
@@ -64,6 +77,11 @@ export default function AdminHomePage() {
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [weeklyVoiceEntries, setWeeklyVoiceEntries] = useState([]);
+  const [weeklyVoiceScheduleLoading, setWeeklyVoiceScheduleLoading] = useState(true);
+  const [weeklyVoiceScheduleError, setWeeklyVoiceScheduleError] = useState("");
+  const [weeklyVoiceSearch, setWeeklyVoiceSearch] = useState("");
+  const [weeklyVoiceDepartment, setWeeklyVoiceDepartment] = useState("ALL");
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "error" });
   const [isAdsMarketingModalOpen, setIsAdsMarketingModalOpen] = useState(false);
   const [selectedAdsMarketingProjectId, setSelectedAdsMarketingProjectId] = useState(null);
@@ -196,6 +214,37 @@ export default function AdminHomePage() {
     }
   };
 
+  const fetchWeeklyVoiceSchedule = useCallback(async () => {
+    setWeeklyVoiceScheduleLoading(true);
+    setWeeklyVoiceScheduleError("");
+    const now = new Date();
+    const from = toCalendarDateKey(new Date(now.getFullYear(), now.getMonth(), 1));
+    const to = toCalendarDateKey(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+
+    try {
+      const response = await API.get("/api/weekly-voice-reports/calendar", {
+        params: { from, to },
+      });
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "The report schedule could not be loaded.");
+      }
+      setWeeklyVoiceEntries(response.data.data || []);
+    } catch (requestError) {
+      console.error("Unable to load weekly voice report schedule:", requestError);
+      setWeeklyVoiceScheduleError(
+        requestError.response?.data?.message ||
+          requestError.message ||
+          "Could not load this month's weekly voice report schedule.",
+      );
+    } finally {
+      setWeeklyVoiceScheduleLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWeeklyVoiceSchedule();
+  }, [fetchWeeklyVoiceSchedule]);
+
   const fetchControlTowerStats = useCallback(async () => {
     try {
       setControlTowerLoading(true);
@@ -325,6 +374,37 @@ export default function AdminHomePage() {
         Number(isDeactivatedProject(left)) - Number(isDeactivatedProject(right)),
     );
   }, [projects, selectedDept, statusFilter, healthFilter, searchQuery, healthMap]);
+
+  const weeklyVoiceDepartments = useMemo(
+    () => [...new Set(
+      weeklyVoiceEntries
+        .map((entry) => entry.project?.department?.name)
+        .filter(Boolean),
+    )].sort((left, right) => left.localeCompare(right)),
+    [weeklyVoiceEntries],
+  );
+
+  const filteredWeeklyVoiceEntries = useMemo(() => {
+    const query = weeklyVoiceSearch.trim().toLowerCase();
+    return weeklyVoiceEntries.filter((entry) => {
+      const project = entry.project || {};
+      const departmentName = project.department?.name || "";
+      if (weeklyVoiceDepartment !== "ALL" && departmentName !== weeklyVoiceDepartment) {
+        return false;
+      }
+      if (!query) return true;
+
+      const managerNames = (project.assignments || [])
+        .map((assignment) => assignment.manager?.name || "")
+        .join(" ");
+      return [
+        project.projectName,
+        project.clientName,
+        departmentName,
+        managerNames,
+      ].some((value) => String(value || "").toLowerCase().includes(query));
+    });
+  }, [weeklyVoiceEntries, weeklyVoiceDepartment, weeklyVoiceSearch]);
 
   // Derived Statistics
   const stats = useMemo(() => {
@@ -674,6 +754,172 @@ export default function AdminHomePage() {
             </div>
           )}
         </div>
+
+        {/* MONTHLY WEEKLY VOICE REPORT SCHEDULE */}
+        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <Calendar size={19} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Weekly Voice Report Schedule
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Reports scheduled for{" "}
+                  {new Date().toLocaleDateString("en-IN", {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={fetchWeeklyVoiceSchedule}
+              disabled={weeklyVoiceScheduleLoading}
+              className="inline-flex items-center gap-2 self-start md:self-auto px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition disabled:opacity-50"
+            >
+              <RefreshCw
+                size={14}
+                className={weeklyVoiceScheduleLoading ? "animate-spin" : ""}
+              />
+              Refresh schedule
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <label className="relative flex-1">
+                <Search
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="search"
+                  value={weeklyVoiceSearch}
+                  onChange={(event) => setWeeklyVoiceSearch(event.target.value)}
+                  placeholder="Search project, client, or manager..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                <Filter size={15} className="text-slate-400 shrink-0" />
+                <select
+                  value={weeklyVoiceDepartment}
+                  onChange={(event) => setWeeklyVoiceDepartment(event.target.value)}
+                  className="w-full sm:w-56 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                >
+                  <option value="ALL">All Departments</option>
+                  {weeklyVoiceDepartments.map((department) => (
+                    <option key={department} value={department}>
+                      {department}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="text-xs font-medium text-slate-400">
+              Showing {filteredWeeklyVoiceEntries.length} of {weeklyVoiceEntries.length} scheduled reports
+            </div>
+
+            {weeklyVoiceScheduleLoading ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+                <Loader2 size={18} className="animate-spin text-indigo-500" />
+                Loading this month’s report schedule...
+              </div>
+            ) : weeklyVoiceScheduleError ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-5 text-center">
+                <p className="text-sm font-semibold text-rose-700">
+                  {weeklyVoiceScheduleError}
+                </p>
+                <button
+                  type="button"
+                  onClick={fetchWeeklyVoiceSchedule}
+                  className="mt-3 text-xs font-bold text-rose-700 hover:text-rose-900 underline"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : filteredWeeklyVoiceEntries.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-10 text-center text-sm text-slate-500">
+                {weeklyVoiceEntries.length === 0
+                  ? "No weekly voice reports are scheduled for this month."
+                  : "No scheduled reports match your search or department filter."}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-bold">Submission Date</th>
+                      <th className="px-4 py-3 font-bold">Project / Client</th>
+                      <th className="px-4 py-3 font-bold">Department</th>
+                      <th className="px-4 py-3 font-bold">Responsible Manager(s)</th>
+                      <th className="px-4 py-3 font-bold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredWeeklyVoiceEntries.map((entry) => {
+                      const project = entry.project || {};
+                      const managers = (project.assignments || [])
+                        .map((assignment) => assignment.manager?.name)
+                        .filter(Boolean);
+                      const reports = entry.reports || [];
+                      const hasSubmitted = reports.some(
+                        (report) => report.qaStatus !== "REJECTED",
+                      );
+                      const status = hasSubmitted
+                        ? "Submitted"
+                        : reports.length > 0
+                          ? "Needs revision"
+                          : "Pending";
+
+                      return (
+                        <tr key={entry.id} className="hover:bg-slate-50/70 transition">
+                          <td className="px-4 py-3.5 whitespace-nowrap font-semibold text-slate-700">
+                            {formatWeeklyVoiceScheduleDate(entry.date)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <p className="font-semibold text-slate-800">
+                              {project.projectName || project.clientName || "Unnamed project"}
+                            </p>
+                            {project.projectName && project.clientName && (
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {project.clientName}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {project.department?.name || "Unassigned"}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {managers.length > 0 ? managers.join(", ") : "No manager assigned"}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                                status === "Submitted"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : status === "Needs revision"
+                                    ? "bg-rose-50 text-rose-700"
+                                    : "bg-amber-50 text-amber-700"
+                              }`}
+                            >
+                              {status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* FILTERS & SEARCH BAR */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
