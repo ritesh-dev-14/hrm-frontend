@@ -596,165 +596,6 @@ export default function AdminHomePage() {
           uploadCalendarError={uploadCalendarError}
         />
 
-        {/* METRICS & QUICK SUMMARY */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-md">
-              {stats.total}
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Total Projects
-              </p>
-              <p className="text-lg font-bold text-slate-800">
-                All Client Projects
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
-              {stats.webDev}
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Web Development
-              </p>
-              <p className="text-lg font-bold text-slate-800">
-                Portals & Sites
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
-              {stats.seo}
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                SEO Department
-              </p>
-              <p className="text-lg font-bold text-slate-800">Search Growth</p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-violet-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
-              {stats.smm}
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Social Media
-              </p>
-              <p className="text-lg font-bold text-slate-800">
-                Content & Shoots
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* ── CLIENT HEALTH SCORE SUMMARY STRIP ───────────────────────── */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity size={15} className="text-indigo-500" />
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Client Health Score
-              </span>
-              {healthLoading && (
-                <Loader2 size={13} className="animate-spin text-slate-400" />
-              )}
-            </div>
-            <span className="text-[11px] text-slate-400 font-medium">
-              Auto-computed from task activity, approvals &amp; communications
-            </span>
-          </div>
-          <div className="grid grid-cols-3 divide-x divide-slate-100">
-            {/* Healthy */}
-            <button
-              id="health-filter-healthy"
-              onClick={() => setHealthFilter(healthFilter === "HEALTHY" ? "ALL" : "HEALTHY")}
-              className={`flex items-center gap-3 p-4 transition hover:bg-emerald-50/60 group ${
-                healthFilter === "HEALTHY" ? "bg-emerald-50" : ""
-              }`}
-            >
-              <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-xl shrink-0">
-                🟢
-              </div>
-              <div className="text-left">
-                <p className="text-2xl font-black text-emerald-700">
-                  {stats.healthy ?? "—"}
-                </p>
-                <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
-                  Healthy
-                </p>
-                <p className="text-[10px] text-slate-400 hidden sm:block">On track</p>
-              </div>
-            </button>
-
-            {/* Attention */}
-            <button
-              id="health-filter-attention"
-              onClick={() => setHealthFilter(healthFilter === "ATTENTION" ? "ALL" : "ATTENTION")}
-              className={`flex items-center gap-3 p-4 transition hover:bg-amber-50/60 group ${
-                healthFilter === "ATTENTION" ? "bg-amber-50" : ""
-              }`}
-            >
-              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-xl shrink-0">
-                🟡
-              </div>
-              <div className="text-left">
-                <p className="text-2xl font-black text-amber-700">
-                  {stats.attention ?? "—"}
-                </p>
-                <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">
-                  Attention
-                </p>
-                <p className="text-[10px] text-slate-400 hidden sm:block">Needs review</p>
-              </div>
-            </button>
-
-            {/* At Risk */}
-            <button
-              id="health-filter-at-risk"
-              onClick={() => setHealthFilter(healthFilter === "AT_RISK" ? "ALL" : "AT_RISK")}
-              className={`flex items-center gap-3 p-4 transition hover:bg-rose-50/60 group ${
-                healthFilter === "AT_RISK" ? "bg-rose-50" : ""
-              }`}
-            >
-              <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center text-xl shrink-0">
-                🔴
-              </div>
-              <div className="text-left">
-                <p className="text-2xl font-black text-rose-700">
-                  {stats.atRisk ?? "—"}
-                </p>
-                <p className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">
-                  At Risk
-                </p>
-                <p className="text-[10px] text-slate-400 hidden sm:block">Urgent attention</p>
-              </div>
-            </button>
-          </div>
-          {healthFilter !== "ALL" && (
-            <div className="px-5 py-2 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
-              <span className="text-xs text-slate-500">
-                Filtered by:{" "}
-                <span className="font-bold text-slate-700">
-                  {HEALTH_CONFIG[healthFilter]?.emoji}{" "}
-                  {HEALTH_CONFIG[healthFilter]?.label}
-                </span>
-              </span>
-              <button
-                onClick={() => setHealthFilter("ALL")}
-                className="ml-auto text-[11px] text-slate-400 hover:text-rose-500 flex items-center gap-1 transition"
-              >
-                <X size={11} /> Clear filter
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* MONTHLY WEEKLY VOICE REPORT SCHEDULE */}
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -920,6 +761,165 @@ export default function AdminHomePage() {
             )}
           </div>
         </section>
+
+        {/* METRICS & QUICK SUMMARY */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-md">
+              {stats.total}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Total Projects
+              </p>
+              <p className="text-lg font-bold text-slate-800">
+                All Client Projects
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
+              {stats.webDev}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Web Development
+              </p>
+              <p className="text-lg font-bold text-slate-800">
+                Portals & Sites
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
+              {stats.seo}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                SEO Department
+              </p>
+              <p className="text-lg font-bold text-slate-800">Search Growth</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-violet-600 text-white flex items-center justify-center font-bold text-lg shadow-md">
+              {stats.smm}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Social Media
+              </p>
+              <p className="text-lg font-bold text-slate-800">
+                Content & Shoots
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* ── CLIENT HEALTH SCORE SUMMARY STRIP ───────────────────────── */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Activity size={15} className="text-indigo-500" />
+              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Client Health Score
+              </span>
+              {healthLoading && (
+                <Loader2 size={13} className="animate-spin text-slate-400" />
+              )}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">
+              Auto-computed from task activity, approvals &amp; communications
+            </span>
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-slate-100">
+            {/* Healthy */}
+            <button
+              id="health-filter-healthy"
+              onClick={() => setHealthFilter(healthFilter === "HEALTHY" ? "ALL" : "HEALTHY")}
+              className={`flex items-center gap-3 p-4 transition hover:bg-emerald-50/60 group ${
+                healthFilter === "HEALTHY" ? "bg-emerald-50" : ""
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-xl shrink-0">
+                🟢
+              </div>
+              <div className="text-left">
+                <p className="text-2xl font-black text-emerald-700">
+                  {stats.healthy ?? "—"}
+                </p>
+                <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
+                  Healthy
+                </p>
+                <p className="text-[10px] text-slate-400 hidden sm:block">On track</p>
+              </div>
+            </button>
+
+            {/* Attention */}
+            <button
+              id="health-filter-attention"
+              onClick={() => setHealthFilter(healthFilter === "ATTENTION" ? "ALL" : "ATTENTION")}
+              className={`flex items-center gap-3 p-4 transition hover:bg-amber-50/60 group ${
+                healthFilter === "ATTENTION" ? "bg-amber-50" : ""
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-xl shrink-0">
+                🟡
+              </div>
+              <div className="text-left">
+                <p className="text-2xl font-black text-amber-700">
+                  {stats.attention ?? "—"}
+                </p>
+                <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">
+                  Attention
+                </p>
+                <p className="text-[10px] text-slate-400 hidden sm:block">Needs review</p>
+              </div>
+            </button>
+
+            {/* At Risk */}
+            <button
+              id="health-filter-at-risk"
+              onClick={() => setHealthFilter(healthFilter === "AT_RISK" ? "ALL" : "AT_RISK")}
+              className={`flex items-center gap-3 p-4 transition hover:bg-rose-50/60 group ${
+                healthFilter === "AT_RISK" ? "bg-rose-50" : ""
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center text-xl shrink-0">
+                🔴
+              </div>
+              <div className="text-left">
+                <p className="text-2xl font-black text-rose-700">
+                  {stats.atRisk ?? "—"}
+                </p>
+                <p className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">
+                  At Risk
+                </p>
+                <p className="text-[10px] text-slate-400 hidden sm:block">Urgent attention</p>
+              </div>
+            </button>
+          </div>
+          {healthFilter !== "ALL" && (
+            <div className="px-5 py-2 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
+              <span className="text-xs text-slate-500">
+                Filtered by:{" "}
+                <span className="font-bold text-slate-700">
+                  {HEALTH_CONFIG[healthFilter]?.emoji}{" "}
+                  {HEALTH_CONFIG[healthFilter]?.label}
+                </span>
+              </span>
+              <button
+                onClick={() => setHealthFilter("ALL")}
+                className="ml-auto text-[11px] text-slate-400 hover:text-rose-500 flex items-center gap-1 transition"
+              >
+                <X size={11} /> Clear filter
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* FILTERS & SEARCH BAR */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
