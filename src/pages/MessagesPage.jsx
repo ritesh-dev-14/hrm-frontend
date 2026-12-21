@@ -4,9 +4,9 @@ import API from "../services/api";
 
 const PAGE_SIZE = 12;
 
-const fetchPreviews = ({ page, search }) =>
+const fetchPreviews = ({ page, search, refresh = false }) =>
   API.get("/api/whatsapp-messages/previews", {
-    params: { page, limit: PAGE_SIZE, search },
+    params: { page, limit: PAGE_SIZE, search, refresh: refresh ? 1 : 0 },
   });
 
 const formatShootDate = (date) => {
@@ -188,12 +188,12 @@ export default function MessagesPage() {
     if (pageInfo?.page) setCurrentPage(pageInfo.page);
   }, []);
 
-  const loadPreviews = useCallback(async () => {
+  const loadPreviews = useCallback(async (refresh = false) => {
     const requestId = ++requestSequence.current;
     setLoading(true);
     setError("");
     try {
-      const response = await fetchPreviews({ page: currentPage, search: debouncedSearch });
+      const response = await fetchPreviews({ page: currentPage, search: debouncedSearch, refresh });
       if (requestId === requestSequence.current) updatePreviews(response);
     } catch (requestError) {
       console.error("Unable to load client message previews:", requestError);
@@ -235,7 +235,7 @@ export default function MessagesPage() {
         </div>
         <button
           type="button"
-          onClick={loadPreviews}
+          onClick={() => loadPreviews(true)}
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
         >
