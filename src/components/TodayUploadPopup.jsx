@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 /**
  * TodayUploadPopup
  * Props:
- *   data   – object emitted by "today-upload-popup" socket event
+ *   data   – notification data used to render the popup
  *   onClose – function to dismiss the popup
  */
 export default function TodayUploadPopup({ data, onClose }) {

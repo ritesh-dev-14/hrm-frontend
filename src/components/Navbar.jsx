@@ -519,19 +519,6 @@ export default function ProfessionalSidebar({ children }) {
       socketInstance.on(eventName, handleTaskApproved);
     });
 
-    socketInstance.on("today-upload-popup", (data) => {
-      recordDepartmentNotification(data);
-      setUploadPopupData(data);
-      setUnreadCounts((prev) => ({ ...prev, projects: (prev.projects || 0) + 1 }));
-      toast.info(
-        <div>
-          <strong>ðŸ“Œ Today's Upload Alert</strong><br />
-          <span style={{ fontSize: 13 }}>{data.projectName} â€” {data.totalUploads} uploads</span>
-        </div>,
-        { autoClose: 6000 }
-      );
-    });
-
     return () => {
       socketInstance.off("ea-overdue-tasks-popup", handleEaOverdueTasks);
       metaAdsEvents.forEach((eventName) => socketInstance.off(eventName, handleMetaAdsAssigned));
