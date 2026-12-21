@@ -23,7 +23,6 @@ const HrSettings = lazy(() => import("../pages/HR/HrSettigns"));
 const HrAttendance = lazy(() => import("../pages/HR/HrAttendance.jsx"));
 const HrLeaves = lazy(() => import("../pages/HR/HrLeaves.jsx"));
 const HrAllEmployeeAttendence = lazy(() => import("../pages/HR/HrAllEmployeeAttendence.jsx"));
-const HrTaskCreation = lazy(() => import("../pages/HR/HrTaskCreation"));
 const HrReports = lazy(() => import("../pages/HR/HrReports"));
 const ProjectsReportsOverviewPage = lazy(() => import("../pages/HR/ProjectsReportsOverviewPage"));
 const HrEmployeeProjectReport = lazy(() => import("../pages/HR/HrEmployeeProjectReport"));
@@ -140,16 +139,12 @@ export const AppRoutes = () => {
           <Route
             path="/projects"
             element={
-              role === "ADMIN" ? (
-                <HrTaskCreation />
-              ) : role === "HR" ? (
-                <HrTaskCreation />
-              ) : role === "MANAGER" ? (
+              role === "MANAGER" ? (
                 <ManagerTaskPage />
-              ) : role === "COORDINATOR" || role === "EA" ? (
-                <HrTaskCreation />
-              ) : (
+              ) : role === "EMPLOYEE" ? (
                 <EmployeeTaskPage />
+              ) : (
+                <Navigate to="/dashboard" replace />
               )
             }
           />

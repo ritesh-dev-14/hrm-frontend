@@ -51,7 +51,6 @@ const NAV_CONFIG = [
     id: "project",
     label: "Projects",
     icon: BriefcaseBusiness,
-    path: "/projects",
     roles: ["ADMIN", "HR", "MANAGER", "COORDINATOR", "EA"],
     children: [
       { id: "marketing-projects", label: "Meta Ads", icon: Megaphone, path: "/marketing-projects" },

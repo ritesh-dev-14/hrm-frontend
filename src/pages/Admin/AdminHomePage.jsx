@@ -53,6 +53,19 @@ import AdminAdsMarketingReportsModal from "../../components/admin/AdminAdsMarket
 import AdminSocialMediaProjectsModal from "../../components/admin/AdminSocialMediaProjectsModal";
 import AdminSeoProjectsModal from "../../components/admin/AdminSeoProjectsModal";
 
+const normalizeDepartmentName = (name) => {
+  const normalized = String(name || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+  if (normalized.includes("seo")) return "SEO Department";
+  if (normalized.includes("social") || normalized.includes("smm")) return "Social Media Department";
+  if (normalized.includes("marketing") || normalized.includes("meta") || normalized.includes("ads")) {
+    return "Marketing Department";
+  }
+  return String(name || "").trim().replace(/\s+/g, " ");
+};
+
 const isDeactivatedProject = (project) =>
   String(project?.status || "").toUpperCase() === "PAUSED";
 
@@ -376,11 +389,12 @@ export default function AdminHomePage() {
   }, [projects, selectedDept, statusFilter, healthFilter, searchQuery, healthMap]);
 
   const weeklyVoiceDepartments = useMemo(
-    () => [...new Set(
+    () => [...new Map(
       weeklyVoiceEntries
-        .map((entry) => entry.project?.department?.name)
-        .filter(Boolean),
-    )].sort((left, right) => left.localeCompare(right)),
+        .map((entry) => normalizeDepartmentName(entry.project?.department?.name))
+        .filter(Boolean)
+        .map((name) => [name.toLowerCase(), name]),
+    ).values()].sort((left, right) => left.localeCompare(right)),
     [weeklyVoiceEntries],
   );
 
@@ -388,8 +402,11 @@ export default function AdminHomePage() {
     const query = weeklyVoiceSearch.trim().toLowerCase();
     return weeklyVoiceEntries.filter((entry) => {
       const project = entry.project || {};
-      const departmentName = project.department?.name || "";
-      if (weeklyVoiceDepartment !== "ALL" && departmentName !== weeklyVoiceDepartment) {
+      const departmentName = normalizeDepartmentName(project.department?.name);
+      if (
+        weeklyVoiceDepartment !== "ALL"
+        && departmentName.toLowerCase() !== weeklyVoiceDepartment.toLowerCase()
+      ) {
         return false;
       }
       if (!query) return true;
@@ -734,7 +751,7 @@ export default function AdminHomePage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-slate-600">
-                            {project.department?.name || "Unassigned"}
+                            {normalizeDepartmentName(project.department?.name) || "Unassigned"}
                           </td>
                           <td className="px-4 py-3.5 text-slate-600">
                             {managers.length > 0 ? managers.join(", ") : "No manager assigned"}
