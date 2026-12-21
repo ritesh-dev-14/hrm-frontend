@@ -47,8 +47,6 @@ const NAV_CONFIG = [
   { id: "pending-manager", label: "Pending", icon: AlertTriangle, path: "/manager-pending", roles: ["MANAGER"] },
   { id: "client-pending", label: "Pending from Client Side", icon: ListTodo, path: "/manager/client-pending", roles: ["MANAGER", "ADMIN", "HR", "EA", "COORDINATOR"] },
   { id: "pending-employee", label: "Pending", icon: AlertTriangle, path: "/employee-pending", roles: ["EMPLOYEE", "HR"] },
-  { id: "reports-hr", label: "Employee Reports", icon: FileText, path: "/reports/hr", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
-  { id: "reports-emp", label: "Reports", icon: FileText, path: "/reports/employee", roles: ["EMPLOYEE"] },
   {
     id: "project",
     label: "Projects",
@@ -95,6 +93,8 @@ const NAV_CONFIG = [
     icon: Users,
     roles: ["HR", "ADMIN", "EA", "COORDINATOR", "MANAGER", "EMPLOYEE", "QA"],
     children: [
+      { id: "reports-hr", label: "Employee Reports", icon: FileText, path: "/reports/hr", roles: ["ADMIN", "HR", "EA", "COORDINATOR"] },
+      { id: "reports-emp", label: "Reports", icon: FileText, path: "/reports/employee", roles: ["EMPLOYEE"] },
       { id: "employee-attendance", label: "Employee Attendance", icon: CalendarDays, path: "/hr/employees-attendance", roles: ["HR"] },
       { id: "employee-leaves", label: "Employee Leaves", icon: FileText, path: "/hr/employees-leaves", roles: ["HR"] },
       { id: "team", label: "Team", icon: Users, path: "/hr/team", roles: ["HR", "ADMIN", "EA", "COORDINATOR"] },
@@ -174,7 +174,7 @@ export default function ProfessionalSidebar({ children }) {
     ),
   );
   const [employeeOpen, setEmployeeOpen] = useState(() =>
-    ["/hr/employees-attendance", "/hr/employees-leaves", "/hr/team", "/leave", "/payslips"].some(
+    ["/reports/hr", "/reports/employee", "/hr/employees-attendance", "/hr/employees-leaves", "/hr/team", "/leave", "/payslips"].some(
       (path) => window.location.pathname.startsWith(path),
     ),
   );
@@ -729,7 +729,7 @@ export default function ProfessionalSidebar({ children }) {
     if (["marketing-projects", "social-media-projects", "seo-projects", "web-development-projects"].includes(item.id)) {
       setProjectsOpen(true);
     }
-    if (["employee-attendance", "employee-leaves", "team", "leave", "payslips"].includes(item.id)) {
+    if (["reports-hr", "reports-emp", "employee-attendance", "employee-leaves", "team", "leave", "payslips"].includes(item.id)) {
       setEmployeeOpen(true);
     }
     if (["seo-calendar", "meta-ads-calendar", "weekly-voice-calendar"].includes(item.id)) {
