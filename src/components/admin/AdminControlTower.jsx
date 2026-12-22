@@ -493,6 +493,9 @@ export default function AdminControlTower({
       project,
       budget: budgets.get(project.id) || 0,
       spent: Number(selectedMonthSpend.get(project.id)) || 0,
+      budgetLeft: budgets.get(project.id) != null
+        ? (budgets.get(project.id) || 0) - (Number(selectedMonthSpend.get(project.id)) || 0)
+        : null,
     }));
   }, [data, filteredMarketingProjects, activeMarketingMonthValue]);
 
@@ -993,12 +996,13 @@ export default function AdminControlTower({
               </label>
             </div>
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[1050px] text-left">
                 <thead className="bg-slate-50">
                   <tr className="text-xs font-semibold text-slate-500">
                     <th className="px-4 py-3">Project</th>
                     <th className="px-4 py-3 text-right">Monthly Budget</th>
                     <th className="px-4 py-3 text-right">Total Spent</th>
+                    <th className="px-4 py-3 text-right">Budget Left</th>
                     <th className="px-4 py-3 text-right">
                       <span className="inline-flex items-center justify-end gap-1"><Eye size={12} /> Total Reach</span>
                     </th>
@@ -1008,7 +1012,7 @@ export default function AdminControlTower({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {marketingProjectRows.map(({ project, budget, spent }) => {
+                  {marketingProjectRows.map(({ project, budget, spent, budgetLeft }) => {
                     const isDeactivated = isDeactivatedProject(project);
                     const submissionDetails = marketingSubmissionDetails.filter(
                       (submission) => String(submission.projectId) === String(project.id || project._id),
@@ -1059,6 +1063,23 @@ export default function AdminControlTower({
                       </td>
                       <td className="px-4 py-3 text-right text-sm font-extrabold text-indigo-700">
                         <span className="inline-flex items-center justify-end"><IndianRupee size={13} />{spent.toLocaleString("en-IN")}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-sm font-extrabold">
+                        {budgetLeft == null || budget <= 0 ? (
+                          <span className="text-slate-400">Not set</span>
+                        ) : (
+                          <span className={budgetLeft < 0 ? "text-rose-600" : "text-emerald-700"}>
+                            <span className="inline-flex items-center justify-end">
+                              <IndianRupee size={13} />
+                              {Math.max(0, budgetLeft).toLocaleString("en-IN")}
+                            </span>
+                            {budgetLeft < 0 && (
+                              <span className="block text-[10px] font-semibold text-rose-500">
+                                Over by ₹{Math.abs(budgetLeft).toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right text-sm font-extrabold text-sky-700">
                         {marketingMetricsLoading
