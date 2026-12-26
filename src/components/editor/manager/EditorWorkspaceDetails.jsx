@@ -24,6 +24,21 @@ import {
   X
 } from 'lucide-react'
 
+const sortSubtasksByDueDate = (items) =>
+  [...(items || [])].sort((left, right) => {
+    const leftTime = left?.dueDate ? new Date(left.dueDate).getTime() : null
+    const rightTime = right?.dueDate ? new Date(right.dueDate).getTime() : null
+
+    if (leftTime === null && rightTime === null) return 0
+    if (leftTime === null) return 1
+    if (rightTime === null) return -1
+    if (Number.isNaN(leftTime) && Number.isNaN(rightTime)) return 0
+    if (Number.isNaN(leftTime)) return 1
+    if (Number.isNaN(rightTime)) return -1
+
+    return leftTime - rightTime
+  })
+
 const EditorWorkspaceDetails = () => {
   const { workspaceId } = useParams()
   const navigate = useNavigate()
@@ -126,7 +141,9 @@ const EditorWorkspaceDetails = () => {
         if (cancelled) return
         const workspaceData = workspaceRes.data?.data?.task || workspaceRes.data?.data
         if (workspaceRes.data?.success) setWorkspace(workspaceData)
-        if (subtasksRes.data?.success) setSubtasks(subtasksRes.data.data?.items || [])
+        if (subtasksRes.data?.success) {
+          setSubtasks(sortSubtasksByDueDate(subtasksRes.data.data?.items || []))
+        }
         if (employeesRes.data?.success) setAvailableEmployees(employeesRes.data.data || [])
         if (shootSubmissionsRes.data?.success) setShootSubmissionWorkspaces(shootSubmissionsRes.data.data || [])
 
@@ -145,7 +162,7 @@ const EditorWorkspaceDetails = () => {
     try {
       const subtasksRes = await API.get(`/api/manager/tasks/${workspaceId}/items`) 
       if (subtasksRes.data?.success) {
-        const updatedSubtasks = subtasksRes.data.data?.items || []
+        const updatedSubtasks = sortSubtasksByDueDate(subtasksRes.data.data?.items || [])
         setSubtasks(updatedSubtasks)
         
         if (selectedSubtask) {
