@@ -31,6 +31,21 @@ import {
   ThumbsDown,
 } from "lucide-react";
 
+const sortShootTasksByDate = (tasks) =>
+  [...(tasks || [])].sort((left, right) => {
+    const leftTime = left?.date ? new Date(left.date).getTime() : null
+    const rightTime = right?.date ? new Date(right.date).getTime() : null
+
+    if (leftTime === null && rightTime === null) return 0
+    if (leftTime === null) return 1
+    if (rightTime === null) return -1
+    if (Number.isNaN(leftTime) && Number.isNaN(rightTime)) return 0
+    if (Number.isNaN(leftTime)) return 1
+    if (Number.isNaN(rightTime)) return -1
+
+    return leftTime - rightTime
+  })
+
 export default function ShootWorkspaceDetails() {
   const params = useParams();
   const location = useLocation();
@@ -176,7 +191,7 @@ export default function ShootWorkspaceDetails() {
         }
 
         if (tasksRes.data?.success) {
-          setTasks(tasksRes.data.data || []);
+          setTasks(sortShootTasksByDate(tasksRes.data.data || []));
         }
       } catch (err) {
         console.error("Workspace initial data resolution failure:", err);
@@ -405,7 +420,7 @@ export default function ShootWorkspaceDetails() {
           `/api/shoot-workspaces/${shootId}/tasks`,
         );
         if (refreshTasks.data?.success) {
-          setTasks(refreshTasks.data.data || []);
+          setTasks(sortShootTasksByDate(refreshTasks.data.data || []));
         }
         closeAndResetTaskModal();
       }
@@ -508,7 +523,7 @@ export default function ShootWorkspaceDetails() {
           `/api/shoot-workspaces/${shootId}/tasks`,
         );
         if (refreshTasksIndex.data?.success) {
-          setTasks(refreshTasksIndex.data.data || []);
+          setTasks(sortShootTasksByDate(refreshTasksIndex.data.data || []));
         }
       }
     } catch (err) {
@@ -587,7 +602,7 @@ export default function ShootWorkspaceDetails() {
           `/api/shoot-workspaces/${shootId}/tasks`,
         );
         if (refreshTasksIndex.data?.success) {
-          setTasks(refreshTasksIndex.data.data || []);
+          setTasks(sortShootTasksByDate(refreshTasksIndex.data.data || []));
         }
 
         closeAndResetSubtaskModal();
@@ -657,7 +672,7 @@ export default function ShootWorkspaceDetails() {
           `/api/shoot-workspaces/${shootId}/tasks`,
         );
         if (refreshTasksIndex.data?.success) {
-          setTasks(refreshTasksIndex.data.data || []);
+          setTasks(sortShootTasksByDate(refreshTasksIndex.data.data || []));
         }
 
         setRejectionContextId(null);

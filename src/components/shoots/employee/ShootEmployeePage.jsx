@@ -24,6 +24,21 @@ import {
   ExternalLink 
 } from 'lucide-react'
 
+const sortShootsByDate = (shoots) =>
+  [...(shoots || [])].sort((left, right) => {
+    const leftTime = left?.date ? new Date(left.date).getTime() : null
+    const rightTime = right?.date ? new Date(right.date).getTime() : null
+
+    if (leftTime === null && rightTime === null) return 0
+    if (leftTime === null) return 1
+    if (rightTime === null) return -1
+    if (Number.isNaN(leftTime) && Number.isNaN(rightTime)) return 0
+    if (Number.isNaN(leftTime)) return 1
+    if (Number.isNaN(rightTime)) return -1
+
+    return leftTime - rightTime
+  })
+
 const ShootEmployeePage = () => {
   const [shoots, setShoots] = useState([])
   const [loading, setLoading] = useState(true)
@@ -94,7 +109,7 @@ const ShootEmployeePage = () => {
 
   const filteredShoots = useMemo(() => {
     const lowerTerm = searchTerm.toLowerCase()
-    return shoots.filter((shoot) => {
+    const matches = shoots.filter((shoot) => {
       if (selectedMonth) {
         const shootDate = shoot.date ? new Date(shoot.date) : null
         if (
@@ -114,6 +129,7 @@ const ShootEmployeePage = () => {
         shoot.subtasks?.some((subtask) => subtask.title?.toLowerCase().includes(lowerTerm))
       )
     })
+    return sortShootsByDate(matches)
   }, [shoots, searchTerm, selectedMonth])
 
   const toggleExpand = (shootId) => {
