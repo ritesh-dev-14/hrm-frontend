@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import API from "../../services/api";
-import { Activity, Camera, CheckCircle2, Edit3, FolderOpen, Link2, Loader2, PencilLine, UploadCloud, Video, Wand2, X } from "lucide-react";
+import { Activity, CalendarDays, Camera, CheckCircle2, Edit3, FolderOpen, Link2, Loader2, PencilLine, UploadCloud, Video, Wand2, X } from "lucide-react";
 
 const statCardClass = "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
 const mediaLinkCards = {
@@ -12,6 +12,14 @@ const mediaLinkCards = {
 };
 
 const formatNumber = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+
+const parseShootDate = (value) => {
+  if (!value) return null;
+  const dateValue = /^\d{4}-\d{2}-\d{2}/.test(value)
+    ? new Date(`${value.slice(0, 10)}T00:00:00`)
+    : new Date(value);
+  return Number.isNaN(dateValue.getTime()) ? null : dateValue;
+};
 
 const getSafeExternalUrl = (value) => {
   try {
@@ -47,6 +55,7 @@ const ShootManagementPage = () => {
   });
   const [error, setError] = useState("");
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const [isCalendarView, setIsCalendarView] = useState(false);
   
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date();
@@ -146,9 +155,47 @@ const ShootManagementPage = () => {
     };
   }, [selectedWorkspaceId]);
 
-  const workspaceSummaries = Array.isArray(summary.workspaceSummaries) ? summary.workspaceSummaries : [];
+  const workspaceSummaries = useMemo(
+    () => Array.isArray(summary.workspaceSummaries) ? summary.workspaceSummaries : [],
+    [summary.workspaceSummaries],
+  );
   const selectedWorkspace = workspaceSummaries.find((workspace) => workspace.id === selectedWorkspaceId) || workspaceSummaries[0];
   const displayedSummary = selectedWorkspace || summary;
+  const calendarMonth = useMemo(() => {
+    const [year, month] = selectedMonth.split("-").map(Number);
+    return year && month ? new Date(year, month - 1, 1) : new Date();
+  }, [selectedMonth]);
+  const calendarDays = useMemo(() => {
+    const firstWeekday = calendarMonth.getDay();
+    const daysInMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
+    return [
+      ...Array(firstWeekday).fill(null),
+      ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+    ];
+  }, [calendarMonth]);
+  const calendarShootsByDate = useMemo(() => {
+    const shootsByDate = new Map();
+    workspaceSummaries.forEach((workspace) => {
+      (workspace.shoots || []).forEach((shoot) => {
+        const date = parseShootDate(shoot.date);
+        if (
+          !date
+          || date.getFullYear() !== calendarMonth.getFullYear()
+          || date.getMonth() !== calendarMonth.getMonth()
+        ) return;
+        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+        const entries = shootsByDate.get(dateKey) || [];
+        entries.push({
+          id: shoot.id,
+          shootName: shoot.name || "Untitled shoot",
+          projectName: workspace.project?.projectName || workspace.name || "Project not specified",
+          managerName: workspace.createdBy?.name || "Manager not specified",
+        });
+        shootsByDate.set(dateKey, entries);
+      });
+    });
+    return shootsByDate;
+  }, [workspaceSummaries, calendarMonth]);
   const uploadedVideoLinks = (uploadFeed?.editorItems || [])
     .filter((item) => item.instagramUploaded && item.mediaType === "VIDEO")
     .flatMap((item) => (item.assignments || [])
@@ -288,6 +335,15 @@ const ShootManagementPage = () => {
             <h1 className="mt-2 text-3xl font-black text-slate-900">Shoot Management</h1>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsCalendarView((isOpen) => !isOpen)}
+              aria-pressed={isCalendarView}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold shadow-sm transition ${isCalendarView ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700"}`}
+            >
+              <CalendarDays className="h-4 w-4" />
+              {isCalendarView ? "Hide Calendar" : "Calendar"}
+            </button>
             <input
               type="month"
               value={selectedMonth}
@@ -306,6 +362,47 @@ const ShootManagementPage = () => {
             </div>
           </div>
         </div>
+
+        {isCalendarView && (
+          <section aria-label="Monthly shoot calendar" className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="text-lg font-bold text-slate-900">
+                {calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })} shoots
+              </h2>
+              <p className="text-sm text-slate-500">Manager · Project · Shoot</p>
+            </div>
+            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                <div key={day} className="bg-slate-50 px-2 py-2 text-center text-xs font-bold text-slate-500">{day}</div>
+              ))}
+              {calendarDays.map((day, index) => {
+                if (!day) {
+                  return <div key={`empty-${index}`} aria-hidden="true" className="min-h-28 bg-slate-50/70 p-2" />;
+                }
+
+                const dateKey = `${selectedMonth}-${String(day).padStart(2, "0")}`;
+                const shoots = calendarShootsByDate.get(dateKey) || [];
+                return (
+                  <div key={dateKey} className="min-h-28 bg-white p-2">
+                    <span className={`text-xs font-bold ${shoots.length ? "text-indigo-700" : "text-slate-500"}`}>{day}</span>
+                    <div className="mt-1 space-y-1">
+                      {shoots.map((shoot) => (
+                        <div key={shoot.id} className="rounded-lg bg-indigo-50 px-2 py-1.5 text-[11px] leading-snug text-indigo-950">
+                          <p className="font-bold">{shoot.projectName}</p>
+                          <p className="truncate">{shoot.shootName}</p>
+                          <p className="mt-0.5 truncate text-indigo-700">Manager: {shoot.managerName}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {calendarShootsByDate.size === 0 && (
+              <p className="py-4 text-center text-sm text-slate-500">No dated shoots in this month.</p>
+            )}
+          </section>
+        )}
 
         {workspaceSummaries.length > 0 && (
           <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
