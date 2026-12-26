@@ -36,7 +36,7 @@ const sortShootsByDate = (shoots) =>
     if (Number.isNaN(leftTime)) return 1
     if (Number.isNaN(rightTime)) return -1
 
-    return leftTime - rightTime
+    return rightTime - leftTime
   })
 
 const ShootEmployeePage = () => {
